@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual"
+		/>
+		<meta name="color-scheme" content="light dark" />
+		<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+		<link rel="icon" href="%sveltekit.assets%/icon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		%sveltekit.head%
+		<style>
+			/* The header row with the brand mark, painted from the page's stylesheet before any
+			   script runs: a route renders only once all its modules have arrived. The shell removes
+			   it as it inserts its own header, a row of the same 48 px with the mark in the middle, so
+			   nothing below it moves; the product name joins the mark then. */
+			.boot {
+				position: sticky;
+				inset-block-start: 0;
+				padding-block-start: env(safe-area-inset-top);
+				background: var(--bg);
+				box-shadow: 0 1px 0 var(--hairline);
+			}
+			.boot-inner {
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				max-width: calc(var(--column) + 2 * var(--gutter));
+				margin: 0 auto;
+				padding-block: 2px;
+				padding-inline: max(var(--gutter), env(safe-area-inset-left))
+					max(var(--gutter), env(safe-area-inset-right));
+			}
+			.boot-brand {
+				display: inline-flex;
+				align-items: center;
+				gap: var(--space-2);
+				min-height: var(--touch);
+				color: var(--text);
+				font-size: var(--text-lg);
+				font-weight: 700;
+				letter-spacing: -0.01em;
+			}
+			@media (min-width: 768px) {
+				.boot {
+					display: none;
+				}
+			}
+			.boot-mark {
+				width: 24px;
+				height: 24px;
+				fill: none;
+				stroke: var(--accent);
+				stroke-width: 2;
+			}
+		</style>
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">
+			<header class="boot" id="boot" aria-hidden="true">
+				<div class="boot-inner">
+					<span class="boot-brand">
+						<svg class="boot-mark" viewBox="0 0 24 24">
+							<rect x="7.5" y="3" width="13.5" height="13.5" rx="3" />
+							<rect x="3" y="7.5" width="13.5" height="13.5" rx="3" />
+						</svg>
+					</span>
+				</div>
+			</header>
+			%sveltekit.body%
+		</div>
+	</body>
+</html>

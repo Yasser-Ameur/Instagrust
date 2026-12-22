@@ -1,0 +1,64 @@
+# cargo-deny policy. The repository is AGPL-3.0, so every dependency licence must be one that
+# can be combined with it.
+
+[graph]
+all-features = false
+
+[advisories]
+version = 2
+yanked = "deny"
+# Every advisory kind fails the check, in the whole tree: a vulnerability, an unmaintained crate
+# and an unsound one. An exception is a reasoned entry in `ignore`, never a weaker setting.
+unmaintained = "all"
+unsound = "all"
+ignore = []
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+    "AGPL-3.0-only",
+    "AGPL-3.0-or-later",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+    "0BSD",
+]
+
+[bans]
+multiple-versions = "warn"
+# Known second versions: tungstenite, sn-hub's WebSocket protocol, pins sha1 0.10 and rand 0.9 with
+# their older RustCrypto and rand lines beside the tree's own (DECISIONS Revision 30).
+# The crates DESIGN 6.6 lists as not used, and OpenSSL.
+deny = [
+    { crate = "tower-http", reason = "axum covers body limits and Caddy compresses (DESIGN 6.6)" },
+    { crate = "reqwest", reason = "not used (DESIGN 6.6)" },
+    { crate = "governor", reason = "the rate limiter is hand written (ADR-25)" },
+    { crate = "utoipa", reason = "not used (DESIGN 6.6)" },
+    { crate = "apalis", reason = "jobs live in PostgreSQL (ADR-21)" },
+    { crate = "chrono", reason = "time is the one date crate (DESIGN 6.6)" },
+    { crate = "tantivy", reason = "not used (DESIGN 6.6)" },
+    { crate = "parquet", reason = "no Parquet or Arrow crate (DESIGN 6.6)" },
+    { crate = "arrow", reason = "no Parquet or Arrow crate (DESIGN 6.6)" },
+    { crate = "bosk", reason = "dropped (ADR-52)" },
+    { crate = "openssl-sys", reason = "no OpenSSL: sqlx has no TLS and webauthn-rs uses RustCrypto" },
+    { crate = "openssl", reason = "no OpenSSL" },
+]
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

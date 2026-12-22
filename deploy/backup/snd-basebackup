@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# The nightly base backup of DESIGN 6.3: pg_basebackup as a tar stream, compressed, encrypted
+# client side with age, sent off site. Runs as the postgres user over the local socket
+# (snd-basebackup.service); it needs no password and no extra database role.
+#
+# `-X fetch` puts the WAL of the run into the tar, the only mode that streams to stdout; the
+# continuous archive (snd-wal-archive) covers everything after it. The object is named by its UTC
+# start time. A marker `<name>.ok` is written last, so a restore never picks a half uploaded file.
+# The marker holds `start_segment=<WAL file name>`, read just before the backup starts: the backup
+# begins in that segment or a later one, so snd-backup-prune keeps every WAL file from it on.
+set -euo pipefail
+
+. "${SND_BACKUP_ENV:-/etc/snd-backup/env}"
+: "${SND_OFFSITE:?}" "${SND_AGE_RECIPIENTS:?}" "${RCLONE_CONFIG:?}" "${PG_BIN:?}"
+export RCLONE_CONFIG
+
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+start_segment=$("$PG_BIN/psql" -X -Atc 'select pg_walfile_name(pg_current_wal_lsn())')
+if [ -z "$start_segment" ]; then
+    echo "base backup $stamp not started: no WAL start segment from PostgreSQL" >&2
+    exit 1
+fi
+object="$SND_OFFSITE/base/$stamp.tar.gz.age"
+
+if "$PG_BIN/pg_basebackup" -D - -Ft -X fetch --checkpoint=fast --label="snd-$stamp" \
+    | gzip | age -R "$SND_AGE_RECIPIENTS" | rclone rcat "$object"; then
+    printf 'start_segment=%s\n' "$start_segment" | rclone rcat "$SND_OFFSITE/base/$stamp.ok"
+    echo "base backup $stamp stored"
+else
+    # Remove what a failed run may have left; the next night starts again.
+    rclone deletefile "$object" 2>/dev/null || true
+    echo "base backup $stamp failed" >&2
+    exit 1
+fi

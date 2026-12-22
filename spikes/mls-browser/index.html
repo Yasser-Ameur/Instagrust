@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>sn-mls browser check</title>
+		<style>
+			body {
+				font: 14px/1.4 system-ui, sans-serif;
+				margin: 16px;
+			}
+			pre {
+				white-space: pre-wrap;
+				font: 12px/1.4 ui-monospace, monospace;
+			}
+		</style>
+	</head>
+	<body>
+		<h1>sn-mls browser check</h1>
+		<p>
+			Runs the sn-mls WebAssembly module of <code>web/static/wasm/</code>: identity, escrow,
+			certificates, a two device MLS group, saved state, STREAM, then the PERFORMANCE P13
+			timings. The last line says <code>DONE ok</code> or <code>DONE failed</code>.
+		</p>
+		<pre id="output">Loading...</pre>
+		<script type="module" src="check.js"></script>
+	</body>
+</html>

@@ -1,0 +1,51 @@
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# Always compiled.
+norm = { path = "../norm", features = ["std"] }
+# Optional and enabled by the default feature: compiled.
+feat = { path = "../feat", optional = true }
+# Optional and enabled by nothing: not compiled.
+opt = { path = "../opt", optional = true }
+
+# A package that is no member of the workspace: compiled, and the only one the default count keeps.
+outside = { path = "../outside" }
+
+# A proc macro, and its own dependency: compiled, for the build host.
+pm = { path = "../pm" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# For the target: compiled.
+lin = { path = "../lin" }
+
+[target.'cfg(all(target_feature = "sse2", target_abi = ""))'.dependencies]
+# For a feature and the empty ABI of the target: compiled.
+sse = { path = "../sse" }
+
+[target.'cfg(target_feature = "avx512f")'.dependencies]
+# For a feature the target does not have by default: not compiled.
+avx = { path = "../avx" }
+
+[target.'cfg(windows)'.dependencies]
+# For another target: not compiled for x86_64-unknown-linux-gnu.
+win = { path = "../win" }
+
+[build-dependencies]
+# Compiled for the build script.
+bld = { path = "../bld" }
+
+[target.'cfg(windows)'.build-dependencies]
+# For a Windows build host only: not compiled, since production builds on Linux.
+winbld = { path = "../winbld" }
+
+[dev-dependencies]
+# Compiled for tests only, and so is the feature of norm it turns on.
+devdep = { path = "../devdep" }
+
+[features]
+default = ["dep:feat"]
+unused = ["dep:opt"]

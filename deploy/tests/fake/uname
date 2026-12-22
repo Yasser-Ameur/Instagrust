@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Stand-in for uname, for deploy/tests only: FAKE_UNAME_S and FAKE_UNAME_R.
+case ${1:-} in
+    -s) echo "${FAKE_UNAME_S:-Linux}" ;;
+    -r) echo "${FAKE_UNAME_R:-6.8.0}" ;;
+    *) echo "${FAKE_UNAME_S:-Linux}" ;;
+esac

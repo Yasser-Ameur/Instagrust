@@ -1,0 +1,28 @@
+Synthetic spike; counts of packages only.
+
+1. The closure of lightgbm3, counted as DESIGN 6.6 counts (scripts/count-crates.mjs, production
+   build of x86_64-unknown-linux-gnu, normal and build dependencies, unique name and version pairs,
+   the spike's own crate excluded). The spike's `binding` feature was made a default feature in a
+   scratch copy of spikes/tree-scorer/Cargo.toml and Cargo.lock, because the script counts a
+   package's default features:
+
+     cargo metadata --format-version 1 | node scripts/count-crates.mjs tree-scorer      -> 40
+     (with --all, the spike's own crate included                                         -> 41)
+
+   Without the feature (our own evaluator, no dependency)                                -> 0
+
+2. Packages new to the sn-server tree. `cargo tree --target x86_64-unknown-linux-gnu -e normal,build
+   --prefix none` for the spike (with the feature) and for `-p sn-server`, one entry
+   per name and semver compatible version (0.x by minor, 1.x by major), spike minus server:
+
+     bindgen 0.73, cc 1, cexpr 0.6, clang-sys 1, cmake 0.1, doxygen-rs 0.4, find-msvc-tools 0.1,
+     glob 0.3, libloading 0.8, lightgbm3 1, lightgbm3-sys 1, phf 0.11, phf_generator 0.11,
+     phf_macros 0.11, phf_shared 0.11, prettyplease 0.3, rand 0.8, rand_core 0.6, regex 1,
+     regex-automata 0.4, regex-syntax 0.8, rustc-hash 2, shlex 2, siphasher 1        -> 24
+
+   `cargo tree` is an approximation of the script's count (it resolves build host dependencies for
+   this machine). The 16 other packages of the closure (libc, memchr, serde_json, syn, quote and
+   others) are already in the sn-server tree.
+
+3. sn-server today: `cargo metadata --format-version 1 | node scripts/count-crates.mjs sn-server`
+   -> 288 (budget 300, ADR-53). 288 + 24 = 312.

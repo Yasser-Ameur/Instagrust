@@ -1,0 +1,291 @@
+/* The design tokens of the web app, light and dark, and the few base rules every page shares.
+   System fonts only: the content security policy allows no remote fonts (DESIGN 4.6). */
+
+:root {
+	color-scheme: light dark;
+
+	--bg: #ffffff;
+	--surface: #ffffff;
+	--text: #111111;
+	--text-muted: #5f5f5f;
+	/* The edge of a control and the separator between rows: decoration only, never the one cue. */
+	--border: #dbdbdb;
+	--hairline: #efefef;
+	--accent: #9c3b1f;
+	/* The viewer's own chat bubbles: the same saturated rust in both themes, white text on it. */
+	--bubble-own: #9c3b1f;
+	--on-bubble-own: #ffffff;
+	--on-accent: #ffffff;
+	--focus: #1d4ed8;
+	--placeholder: #efefef;
+	/* The filled heart: a graphic, at least 3:1 on the light and the dark background. */
+	--like: #e0243a;
+	/* The story ring: the accent to a warm amber, and the grey of a story already seen. */
+	--ring-from: #9c3b1f;
+	--ring-to: #d97706;
+	--ring-seen: #c4c4c4;
+	--scrim: rgb(0 0 0 / 0.62);
+	--on-scrim: #ffffff;
+
+	--font:
+		system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
+	--text-base: 1rem;
+	--text-sm: 0.875rem;
+	--text-lg: 1.25rem;
+	--text-xl: clamp(1.75rem, 1.2rem + 2.4vw, 2.5rem);
+	/* The feed's own chrome: 14 px, a 600 weight for names, 12 px muted meta, 18 px lines. */
+	--text-chrome: 0.875rem;
+	--text-meta: 0.75rem;
+	--leading-chrome: 18px;
+
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 24px;
+	--space-6: 40px;
+	--gutter: 16px;
+	--column: 600px;
+	/* The feed's media: 470 px wide from a tablet up. */
+	--feed: 470px;
+	--touch: 44px;
+	/* The shell. A signed in phone has a slim top bar and a bottom tab bar; from 768 px a sidebar
+	   takes both. --header is the top chrome, --header-stuck the part of it that stays on screen,
+	   --bar-stuck the tab bar at the foot with its safe area, --chrome-block both (PostMedia.svelte). */
+	--topbar: 48px;
+	--tabbar: 52px;
+	--side: 244px;
+	--header: calc(env(safe-area-inset-top) + var(--touch) + 2 * var(--space-1) + 1px);
+	--header-stuck: var(--header);
+	--bar-stuck: 0px;
+	--chrome-block: calc(var(--header-stuck) + var(--bar-stuck));
+	/* Media is edge to edge on a phone and 4 px from a tablet up; controls are 8 px. */
+	--radius: 12px;
+	--radius-sm: 8px;
+	--radius-media: 0px;
+
+	/* Motion: 150 to 200 ms, ease out, and nothing that moves layout. */
+	--ease: cubic-bezier(0.2, 0, 0, 1);
+	--dur-press: 150ms;
+	--dur-sheet: 200ms;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: #000000;
+		--surface: #121212;
+		--text: #f5f5f5;
+		--text-muted: #a8a8a8;
+		--border: #363636;
+		--hairline: #1f1f1f;
+		--accent: #f29a7c;
+		--bubble-own: #9c3b1f;
+		--on-bubble-own: #ffffff;
+		--on-accent: #000000;
+		--focus: #8ab4ff;
+		--placeholder: #1c1c1c;
+		--ring-from: #f29a7c;
+		--ring-to: #f5a524;
+		--ring-seen: #3d3d3d;
+	}
+}
+
+@media (min-width: 768px) {
+	:root {
+		--radius-media: 4px;
+	}
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+/* A field or a target scrolled into view stops 8 px below the sticky header. */
+html {
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+	scroll-padding-block-start: calc(var(--header-stuck) + var(--space-2));
+}
+
+/* A signed in phone has the slim top bar over the page and the tab bar under it, so a field or
+   button scrolled into view stops 8 px clear of both. From 768 px the sidebar takes both and
+   nothing covers the page top or bottom. */
+@media (max-width: 767.98px) {
+	html {
+		scroll-padding-block-end: calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--space-2));
+	}
+	:root:has(.app.signed-in) {
+		--header: calc(env(safe-area-inset-top) + var(--topbar));
+		--header-stuck: var(--header);
+		--bar-stuck: calc(var(--tabbar) + env(safe-area-inset-bottom));
+	}
+}
+@media (min-width: 768px) {
+	:root:has(.app.signed-in) {
+		--header: 0px;
+		--header-stuck: 0px;
+		--bar-stuck: 0px;
+	}
+}
+
+/* While the user types on a touch screen the header and the phone bar step aside, and the shell
+   places the field and its submit control itself (reveal.ts), keeping 8 px of clearance where
+   there is room. No scroll padding is left for the browser's own scroll to a focused field to
+   push the submit back under the keyboard with. */
+@media (pointer: coarse) {
+	:root:has(.bar.aside) {
+		scroll-padding-block: 0;
+	}
+}
+
+/* Controls answer a tap at once: no wait for a double tap zoom, which pinch zoom replaces, and a
+   tap flash in the theme's own placeholder colour instead of the platform's blue. */
+a,
+button,
+input,
+label,
+select,
+summary,
+textarea,
+[role='button'] {
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: color-mix(in srgb, var(--placeholder) 70%, transparent);
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--font);
+	font-size: var(--text-base);
+	line-height: 1.5;
+}
+
+a {
+	color: var(--accent);
+	text-underline-offset: 0.15em;
+}
+
+:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		scroll-behavior: auto !important;
+		transition-duration: 0.01ms !important;
+		animation-duration: 0.01ms !important;
+	}
+}
+
+/* Checkboxes and radio buttons are drawn here, from the tokens: WebKit paints its own unchecked
+   control white in dark mode whatever color-scheme says. Sizes and hit areas stay with the
+   component; a control with no size of its own is 20 px. */
+input[type='checkbox'],
+input[type='radio'] {
+	appearance: none;
+	-webkit-appearance: none;
+	display: inline-grid;
+	place-content: center;
+	inline-size: 20px;
+	block-size: 20px;
+	background: var(--surface);
+	border: 2px solid var(--text-muted);
+	border-radius: var(--radius-sm);
+	color: var(--surface);
+	cursor: pointer;
+}
+
+input[type='radio'] {
+	border-radius: 50%;
+}
+
+input[type='checkbox']::before,
+input[type='radio']::before {
+	content: '';
+	transform: scale(0);
+}
+
+input[type='checkbox']::before {
+	inline-size: 5px;
+	block-size: 10px;
+	margin-block-start: -2px;
+	border: solid currentcolor;
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg) scale(0);
+}
+
+input[type='radio']::before {
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: 50%;
+	background: currentcolor;
+}
+
+input[type='checkbox']:checked,
+input[type='radio']:checked {
+	background: var(--accent);
+	border-color: var(--accent);
+}
+
+input[type='checkbox']:checked::before {
+	transform: rotate(45deg) scale(1);
+}
+
+input[type='radio']:checked::before {
+	transform: scale(1);
+}
+
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+/* A loading placeholder: a block of the size of what will come, shimmering while it waits. Static
+   under reduced motion. */
+.skeleton {
+	background: linear-gradient(
+		90deg,
+		var(--placeholder) 0%,
+		color-mix(in srgb, var(--placeholder) 50%, var(--bg)) 50%,
+		var(--placeholder) 100%
+	);
+	background-size: 200% 100%;
+	animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes shimmer {
+	to {
+		background-position: -200% 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.skeleton {
+		animation: none;
+		background: var(--placeholder);
+	}
+}

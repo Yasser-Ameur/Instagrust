@@ -1,0 +1,107 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["spikes/*", "fuzz"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "AGPL-3.0-only"
+publish = false
+
+# Every dependency of DESIGN 6.6, declared once. A version DESIGN names is pinned with `=`;
+# a "latest" row holds the release that was current when this table was written.
+# The table fixes versions and turns off default features that add weight; members enable the
+# features they use at the use site. Only feature sets that are workspace decisions live here:
+# sqlx (PostgreSQL without TLS, migrate! without using the query macros), image (three formats)
+# and the software authenticator.
+[workspace.dependencies]
+# runtime and HTTP
+tokio = "=1.54.1"
+hyper = "=1.13.0"
+axum = { version = "=0.8.9", default-features = false }
+tower = { version = "0.5.3", default-features = false }
+http-body-util = "0.1.5"
+futures-util = "0.3.34"
+
+# storage and caches
+sqlx = { version = "=0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "migrate", "macros", "time"] }
+moka = "=0.12.16"
+roaring = "=0.12.0"
+
+# accounts and cryptography
+argon2 = "=0.6.0"
+webauthn-rs = "=0.6.3"
+webauthn-authenticator-rs = { version = "=0.6.3", features = ["softpasskey"] }
+ed25519-dalek = "3.0.0"
+aes-gcm = "0.11.1"
+hkdf = "0.13.0"
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+hmac = "0.13.0"
+zeroize = "1.9.2"
+
+# media worker
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+fast_image_resize = "=6.2.0"
+thumbhash = "=0.1.0"
+landlock = "0.4.8"
+seccompiler = "0.5.0"
+libc = "0.2.191"
+rustix = { version = "1.1.6", default-features = false, features = ["process"] }
+
+url = "2.5.9"
+
+# the general category of a character, for the operator's text (letters and marks around a joiner)
+unicode-properties = { version = "0.1.5", default-features = false, features = ["general-category"] }
+# extended grapheme clusters as UAX 29 defines them, for the length of a note as a person counts it
+unicode-segmentation = "1.13.3"
+
+# client side MLS
+openmls = "=0.9.2"
+openmls_rust_crypto = "=0.6.0"
+openmls_basic_credential = "=0.6.0"
+openmls_traits = "=0.6.0"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-test = "=0.3.80"
+
+# plumbing
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+toml = { version = "1.2.3", default-features = false }
+time = "0.3.55"
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+base64 = "0.23.1"
+getrandom = "0.4.3"
+proptest = "1.12.0"
+
+# load generator
+hdrhistogram = "7.6.0"
+hyper-util = "0.1.21"
+tokio-tungstenite = { version = "=0.29.0", default-features = false }
+
+# stage 2 ranking
+hnsw_rs = "=0.3.5"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# Warnings, which CI and the gates turn into errors with -D warnings. Tests may unwrap, expect,
+# panic and index (clippy.toml, and a reasoned allow at the top of each integration test file).
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+indexing_slicing = "warn"
+panic = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.release]
+lto = "thin"
+codegen-units = 16

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Stand-in for pg_basebackup, for deploy/tests only: writes a few bytes to stdout, or fails.
+if [ "${FAKE_PGBB_FAIL:-0}" = 1 ]; then
+    printf 'half a tar'
+    echo "pg_basebackup: stand-in failure" >&2
+    exit 1
+fi
+printf 'stand-in base backup tar stream'

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# The nightly blob snapshot of DESIGN 6.3: restic over blobs/, encrypted by restic, then every
+# snapshot older than 7 days is forgotten and pruned with --max-unused 0, so a pack that still holds
+# live data is rewritten and a deleted file leaves the off site copy at the first run after 7 days
+# (while the backups fail, forget is skipped and older copies stay). Runs as root with the storage root mounted read only (snd-blobs-backup.service).
+#
+# Two small files ride in the same snapshot: audit_anchor.json, which a database dump does not
+# hold (DESIGN 4.3.1), and blob_key.secret, which keys the blob names (DESIGN 4.6). Both are
+# encrypted by restic like the blobs. A file that does not exist yet is left out.
+#
+# The private files (`*.priv`, the photos of Instants) are never copied: a photo a user deleted must
+# not outlive its deletion in a copy that is kept for 7 days, and a photo kept as evidence is kept on
+# the server for as long as the hold, not off site. A restore therefore brings back every Instant's
+# row and no photo (DESIGN 6.3).
+#
+# Export archives (`*.tar`, the only blobs with that extension) are never copied either: an archive
+# holds the photos of the Instants the user had then, it is a copy the user asked for that the server
+# deletes when its link expires, and it can be made again.
+# `restic init` runs once by hand (the runbook).
+set -euo pipefail
+
+. "${SND_BACKUP_ENV:-/etc/snd-backup/env}"
+: "${RESTIC_REPOSITORY:?}" "${RESTIC_PASSWORD_FILE:?}" "${RESTIC_CACHE_DIR:?}" "${SND_STORAGE_ROOT:?}" "${RCLONE_CONFIG:?}"
+export RESTIC_REPOSITORY RESTIC_PASSWORD_FILE RCLONE_CONFIG RESTIC_CACHE_DIR
+
+# Before the first start of snd there is no blobs folder, and the timer may already be enabled: that
+# is not a failure (the alert SndBackupUnitFailed would fire on a healthy machine).
+if [ ! -d "$SND_STORAGE_ROOT/blobs" ]; then
+    echo "no blobs folder in $SND_STORAGE_ROOT yet (snd has not started): nothing to back up"
+    exit 0
+fi
+
+paths=("$SND_STORAGE_ROOT/blobs")
+for extra in audit_anchor.json blob_key.secret; do
+    [ -e "$SND_STORAGE_ROOT/$extra" ] && paths+=("$SND_STORAGE_ROOT/$extra")
+done
+
+restic backup --tag snd-blobs --host snd --exclude '*.priv' --exclude '*.tar' "${paths[@]}"
+restic forget --tag snd-blobs --host snd --keep-within 7d --max-unused 0 --prune

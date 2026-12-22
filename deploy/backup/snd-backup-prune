@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Retention of the encrypted PostgreSQL backups (DESIGN 6.3: 30 days). Runs daily as the postgres
+# user. The blob snapshots prune themselves (snd-blobs-backup).
+#
+# Age alone must never decide, because base backups can fail for weeks while the clock goes on:
+#   * the newest base backup that has its `.ok` marker is never deleted, however old;
+#   * no WAL at or after that backup's start segment is deleted, however old (the start segment is
+#     the `start_segment=` line that snd-basebackup writes into the marker);
+#   * with no base backup that has a marker, nothing at all is deleted and the exit code is not 0;
+#   * a marker with no start segment (written by an older snd-basebackup) keeps all WAL.
+# Everything else older than SND_BASE_KEEP_DAYS (base) or SND_WAL_KEEP_DAYS (WAL, one day longer, so
+# the oldest kept base backup still has its WAL) is deleted. History files and the hash files of
+# snd-wal-archive follow the segment they belong to.
+set -euo pipefail
+export LC_ALL=C
+
+. "${SND_BACKUP_ENV:-/etc/snd-backup/env}"
+: "${SND_OFFSITE:?}" "${RCLONE_CONFIG:?}" "${SND_BASE_KEEP_DAYS:?}" "${SND_WAL_KEEP_DAYS:?}"
+export RCLONE_CONFIG
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+now=$(date +%s)
+base_cutoff=$((now - SND_BASE_KEEP_DAYS * 86400))
+wal_cutoff=$((now - SND_WAL_KEEP_DAYS * 86400))
+
+# `rclone lsf --format tp` prints `<date> <time>;<name>` (a few hours of clock zone error are
+# harmless against days). Any failure stops the run before a
+# single object is deleted.
+rclone lsf --files-only --format tp "$SND_OFFSITE/base" > "$work/base.lst"
+rclone lsf --files-only --format tp "$SND_OFFSITE/wal" > "$work/wal.lst"
+
+newest=$(sed -n 's/^[^;]*;\(.*\)\.ok$/\1/p' "$work/base.lst" | LC_ALL=C sort | tail -n 1)
+if [ -z "$newest" ]; then
+    echo "no base backup with its .ok marker off site: nothing deleted" >&2
+    exit 1
+fi
+
+start_segment=$(rclone cat "$SND_OFFSITE/base/$newest.ok" | sed -n 's/^start_segment=\([0-9A-F]\{24\}\)$/\1/p' | head -n 1)
+if [ -z "$start_segment" ]; then
+    echo "the marker of $newest names no start segment: WAL is not pruned this run" >&2
+fi
+protect_from=${start_segment:8}   # the position without the timeline, 16 hex digits
+
+: > "$work/base.del"
+: > "$work/wal.del"
+
+while IFS=';' read -r when name; do
+    stamp=${name%%.*}
+    if [ "$stamp" = "$newest" ]; then continue; fi
+    if [ "$(date -d "$when" +%s)" -lt "$base_cutoff" ]; then printf '%s\n' "$name" >> "$work/base.del"; fi
+done < "$work/base.lst"
+
+if [ -n "$start_segment" ]; then
+    while IFS=';' read -r when name; do
+        # A segment object is `<24 hex>.gz.age`, its hash `<24 hex>.sha256`. Anything else, a
+        # timeline history file for one, is kept.
+        [[ $name =~ ^[0-9A-F]{24}\.(gz\.age|sha256)$ ]] || continue
+        position=${name:8:16}
+        [[ $position < $protect_from ]] || continue
+        if [ "$(date -d "$when" +%s)" -lt "$wal_cutoff" ]; then printf '%s\n' "$name" >> "$work/wal.del"; fi
+    done < "$work/wal.lst"
+fi
+
+if [ -s "$work/base.del" ]; then
+    rclone delete --files-from "$work/base.del" "$SND_OFFSITE/base"
+fi
+if [ -s "$work/wal.del" ]; then
+    rclone delete --files-from "$work/wal.del" "$SND_OFFSITE/wal"
+fi
+echo "kept base backup $newest and all WAL from ${start_segment:-every segment}; deleted $(wc -l < "$work/base.del") base object(s) and $(wc -l < "$work/wal.del") WAL object(s)"

@@ -1,0 +1,40 @@
+[package]
+name = "sn-accounts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+argon2 = { workspace = true }
+aes-gcm = { workspace = true }
+# `tokio` brings ConnectInfo, the peer address the rate limiter keys on; `original-uri` gives the
+# full path to the pending deletion allowlist when the router is nested.
+axum = { workspace = true, features = ["tokio", "original-uri"] }
+base64 = { workspace = true }
+getrandom = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sn-core = { path = "../sn-core" }
+sn-db = { path = "../sn-db" }
+sn-jobs = { path = "../sn-jobs" }
+sqlx = { workspace = true }
+time = { workspace = true, features = ["formatting"] }
+tokio = { workspace = true, features = ["sync", "rt"] }
+tracing = { workspace = true }
+# `conditional-ui` gives the discoverable assertion that `POST /auth/login/passkey/*` needs: the
+# login starts with no username, so the authenticator names the user. The state serialisation
+# lets a visitor ceremony be sealed and held by the client; it adds no package.
+webauthn-rs = { workspace = true, features = ["conditional-ui", "danger-allow-state-serialisation"] }
+
+[dev-dependencies]
+http-body-util = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }
+tower = { workspace = true, features = ["util"] }
+tracing-subscriber = { workspace = true, features = ["fmt"] }
+webauthn-authenticator-rs = { workspace = true }
+
+[lints]
+workspace = true

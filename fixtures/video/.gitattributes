@@ -1,0 +1,11 @@
+# Fixtures are decoded by FFmpeg: never convert line endings.
+*.mp4 binary
+*.mkv binary
+*.m4a binary
+*.avi binary
+*.bin binary
+*.m3u8 text eol=lf
+*.ffconcat text eol=lf
+*.flv binary
+*.ts binary
+*.gif binary

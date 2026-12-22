@@ -1,0 +1,48 @@
+# The fuzz targets of THREAT-MODEL section 9. Out of the workspace on purpose (the root
+# Cargo.toml excludes this folder, and the empty table below makes it its own workspace), so
+# `cargo test --workspace` and the dependency count never see libfuzzer-sys.
+[package]
+name = "sn-fuzz"
+version = "0.0.0"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+sn-chat = { path = "../crates/sn-chat" }
+sn-devices = { path = "../crates/sn-devices" }
+sn-media = { path = "../crates/sn-media" }
+
+[[bin]]
+name = "fuzz_mls_header"
+path = "fuzz_targets/fuzz_mls_header.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_key_package"
+path = "fuzz_targets/fuzz_key_package.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_ffprobe_json"
+path = "fuzz_targets/fuzz_ffprobe_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_exif"
+path = "fuzz_targets/fuzz_exif.rs"
+test = false
+doc = false
+bench = false

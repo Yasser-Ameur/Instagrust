@@ -1,0 +1,350 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Started by hand for the long jobs, today only soak-linux.
+  workflow_dispatch:
+
+# A push while an earlier run on the same ref is still going supersedes it. The long soak run is
+# started by hand and is not cancelled by a later push.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
+# CI reads the code and nothing else: no deploy secrets, no write access (THREAT-MODEL T42).
+permissions:
+  contents: read
+
+# An explicit bash runs every step with -eo pipefail, so a failing command in a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  rust-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          # A throwaway password for the service container of this job only.
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SN_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      SN_REQUIRE_DB: "1"
+      SN_REQUIRE_FFMPEG: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # The server alone, so a feature only another workspace member turns on cannot hide a
+      # missing one in the server's own dependencies.
+      - run: cargo check --locked -p sn-server --target x86_64-unknown-linux-gnu
+      - run: cargo test --locked --workspace --no-fail-fast
+
+  # The follower cache soak of DESIGN 4.7.1 on Linux with the release profile: at least 600
+  # batches over 101 minutes, resident memory after each, a plateau as the verdict.
+  soak-linux:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          # A throwaway password for the service container of this job only.
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SN_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      SN_REQUIRE_DB: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - name: Follower cache soak
+        run: cargo test --release --locked -p sn-server --test soak -- --ignored --nocapture
+
+  rust-windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace --no-fail-fast
+
+  rust-wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER: .tools/bin/wasm-bindgen-test-runner
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
+      - name: Cache the wasm-bindgen tools
+        id: tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools
+          key: wasm-bindgen-cli-0.2.130-${{ runner.os }}
+      - name: Install the wasm-bindgen tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked --root .tools
+      - run: cargo clippy --locked -p sn-mls --target wasm32-unknown-unknown --all-targets -- -D warnings
+      - run: cargo clippy --locked -p sn-mls --target wasm32-unknown-unknown --test wasm_bench -- -D warnings
+      - run: cargo build --locked -p sn-mls --target wasm32-unknown-unknown --release
+      - name: sn-mls wasm tests in Node.js
+        run: cargo test --locked -p sn-mls --target wasm32-unknown-unknown -- --nocapture
+      # The runner image ships chromedriver and geckodriver in the folders these variables name.
+      - name: sn-mls wasm tests in headless Chrome
+        run: |
+          WASM_BINDGEN_USE_BROWSER=1 CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver" \
+            cargo test --locked -p sn-mls --target wasm32-unknown-unknown --test wasm -- --nocapture
+      - name: sn-mls wasm tests in headless Firefox
+        run: |
+          WASM_BINDGEN_USE_BROWSER=1 GECKODRIVER="$GECKOWEBDRIVER/geckodriver" \
+            cargo test --locked -p sn-mls --target wasm32-unknown-unknown --test wasm -- --nocapture
+
+  # The module the web job loads: sn-mls for wasm32-unknown-unknown in release, then
+  # wasm-bindgen --target web into web/static/wasm. The web job downloads it, so its tests run on
+  # the real module and not on the skip path.
+  wasm-module:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
+      - name: Cache the wasm-bindgen tools
+        id: tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools
+          key: wasm-bindgen-cli-0.2.130-${{ runner.os }}
+      - name: Install the wasm-bindgen tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked --root .tools
+      - run: cargo build --locked -p sn-mls --target wasm32-unknown-unknown --release
+      - name: Bind the module for the web
+        run: .tools/bin/wasm-bindgen --target web --out-dir web/static/wasm target/wasm32-unknown-unknown/release/sn_mls.wasm
+      # The web tests skip a missing module, so the files are checked here, not left to them.
+      - name: The module and its glue are there and not empty
+        run: |
+          test -s web/static/wasm/sn_mls.js
+          test -s web/static/wasm/sn_mls_bg.wasm
+          ls -l web/static/wasm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sn-mls-wasm
+          path: web/static/wasm
+          if-no-files-found: error
+          retention-days: 3
+
+  # cargo-deny: bans, licences compatible with AGPL-3.0, sources and the advisory database
+  # (deny.toml). Separate from the audit so one network fault names itself.
+  deny:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - run: cargo deny --locked check
+
+  # cargo-audit: Cargo.lock against the RustSec database.
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
+        with:
+          tool: cargo-audit@0.22.2
+      # Every lockfile that ships, not only the workspace's.
+      - run: cargo audit
+      - run: cargo audit --file fuzz/Cargo.lock
+      - run: cargo audit --file spikes/mls-rs-compare/Cargo.lock
+      - run: cargo audit --file spikes/tree-scorer/Cargo.lock
+      - run: cargo audit --file scripts/count-crates-fixture/Cargo.lock
+
+  # The deployment scripts of deploy/ against stand-in binaries (deploy/tests/README.md), which
+  # includes the header checker scripts/check-headers.sh against a fake server.
+  deploy-scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash deploy/tests/run-all.sh
+
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+      - name: Product name appears only in product.toml and docs/
+        run: bash scripts/check-product-name.sh
+      - name: Import and include names match the case of the files
+        run: node scripts/ci-check-case.mjs
+      - name: The package count script counts what a production build compiles
+        run: node --test scripts/count-crates.test.mjs
+      - name: Package budget of the server binary
+        run: |
+          cargo metadata --locked --format-version 1 > metadata.json
+          count=$(node scripts/count-crates.mjs sn-server < metadata.json)
+          if ! [[ "$count" =~ ^[0-9]+$ ]]; then
+            echo "count-crates.mjs printed no count: '$count'" >&2
+            exit 1
+          fi
+          echo "sn-server packages outside the workspace: $count (limit 300)"
+          if [ "$count" -gt 300 ]; then
+            echo "sn-server has $count packages, above the budget of 300 (DESIGN 6.6)" >&2
+            exit 1
+          fi
+      - name: The package count agrees with cargo tree on Linux
+        run: |
+          # On a Linux runner the build host is the target, so cargo tree's build host
+          # dependencies are the production ones and the two figures must be equal.
+          # Both count the workspace's own crates here (the script with --all): the budget leaves
+          # them out, the comparison with cargo does not.
+          tree=$(cargo tree --locked -p sn-server -e normal,build --target x86_64-unknown-linux-gnu \
+            --prefix none --format '{p}' | awk '{print $1, $2}' | sort -u | wc -l)
+          count=$(node scripts/count-crates.mjs sn-server --all < metadata.json)
+          echo "sn-server packages: count-crates.mjs $count, cargo tree $tree"
+          if [ "$tree" -ne "$count" ]; then
+            echo "count-crates.mjs counts $count packages for sn-server and cargo tree $tree; the script has drifted from cargo" >&2
+            exit 1
+          fi
+      - name: Package counts without a limit
+        run: |
+          for package in sn-bench sn-eval sn-mls; do
+            if [ -d "crates/$package" ]; then
+              count=$(node scripts/count-crates.mjs "$package" < metadata.json)
+              echo "$package packages: $count"
+            fi
+          done
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: wasm-module
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The sign up and archive tests load the real sn-mls module from web/static/wasm.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sn-mls-wasm
+          path: web/static/wasm
+      - name: The real module is in place
+        run: |
+          test -s web/static/wasm/sn_mls.js
+          test -s web/static/wasm/sn_mls_bg.wasm
+      - run: npm --prefix web ci
+      - run: npm --prefix web run check
+      - run: npm --prefix web run lint
+      - run: npm --prefix web run build
+      - run: npm --prefix web test -- --run
+      # The build checks on the real output folder, which must exist now.
+      - run: npm --prefix web test -- --run test/production_build.test.ts
+        env:
+          SN_REQUIRE_BUILD: "1"
+      - run: npm --prefix web audit --omit=dev
+
+  # A short libFuzzer run of every target on each push: the targets still build and nothing
+  # crashes in the first seconds. The ten minute search is fuzz.yml.
+  fuzz-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@b5eb9569a29786d1a546d194cfecdb4cb75a3814 # v2.90.14
+        with:
+          tool: cargo-fuzz@0.13.2
+      # libFuzzer needs a nightly compiler for its sanitizer flags.
+      - name: Install nightly
+        run: rustup toolchain install nightly --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: fuzz
+          cache-on-failure: true
+      - run: bash scripts/ci-fuzz-smoke.sh 30
+      - name: Keep the crashing input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-smoke
+          path: fuzz/artifacts
+          if-no-files-found: ignore

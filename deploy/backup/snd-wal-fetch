@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# restore_command of a recovery (DESIGN 6.3): fetch one WAL segment off site, decrypt it with the
+# age private key and write it where PostgreSQL asks. Called as `snd-wal-fetch %f %p`.
+#
+# It runs on the machine of a restore or a drill, never on the production server, because it
+# needs the private key: SND_AGE_IDENTITY names the file that holds it. The runbook keeps that file
+# in /var/lib/postgresql/snd-restore (owner postgres, mode 0400, folder 0700) and removes it after
+# the restore; the postgres user is the only reader.
+#
+# Exit codes (PostgreSQL 18 documentation, section 19.5.5, `restore_command`: the command "must
+# return nonzero" for a file that is not in the archive, and recovery ends there and the server
+# comes up; only a signal or a shell error aborts recovery, which the server reads in practice
+# as an exit status above 125):
+#   0    the segment is written to the destination
+#   1    the segment is not in the archive, and the archive is reachable and holds other segments.
+#        This is the ONLY case that may return 1, because PostgreSQL then ends recovery, and a
+#        wrong "end of archive" silently loses every transaction after it.
+#   255  every other failure: a transient network or provider error, an unreadable key, an object
+#        that does not decrypt or decompress, a missing setting, a bad call, an archive that cannot
+#        be told from an empty one. Recovery stops and the operator reruns it.
+# No `.part` file is left behind on any exit.
+set -uo pipefail
+
+die() {
+    echo "snd-wal-fetch: $*" >&2
+    exit 255
+}
+
+[ "$#" -eq 2 ] || die "usage: $0 <name of the segment> <path to write it to>"
+name=$1
+dest=$2
+part="$dest.part"
+trap 'rm -f -- "$part"' EXIT
+
+settings=${SND_BACKUP_ENV:-/etc/snd-backup/env}
+[ -r "$settings" ] || die "cannot read the settings file $settings"
+# shellcheck disable=SC1090
+. "$settings" || die "cannot load $settings"
+for v in SND_OFFSITE RCLONE_CONFIG SND_AGE_IDENTITY; do
+    [ -n "${!v:-}" ] || die "$v is not set"
+done
+[ -r "$SND_AGE_IDENTITY" ] || die "cannot read the age private key $SND_AGE_IDENTITY"
+export RCLONE_CONFIG
+
+rclone cat "$SND_OFFSITE/wal/$name.gz.age" | age -d -i "$SND_AGE_IDENTITY" | gunzip > "$part"
+status=("${PIPESTATUS[@]}")
+
+if [ "${status[0]}" -eq 3 ] || [ "${status[0]}" -eq 4 ]; then
+    # rclone says directory or object not found. That is "end of archive" only when the archive
+    # itself answers and holds other segments; a wrong remote or bucket also reads as not found.
+    listing=$(rclone lsf --max-depth 1 --include '*.gz.age' "$SND_OFFSITE/wal") || die "$name not found and the archive cannot be listed"
+    [ -n "$listing" ] || die "$name not found and the archive holds no segment at all"
+    rm -f -- "$part"
+    echo "snd-wal-fetch: $name is not in the archive" >&2
+    exit 1
+fi
+for s in "${status[@]}"; do
+    [ "$s" -eq 0 ] || die "fetching $name failed (rclone, age, gunzip exit codes ${status[*]})"
+done
+mv -- "$part" "$dest" || die "cannot move $part to $dest"

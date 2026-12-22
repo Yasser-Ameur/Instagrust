@@ -1,0 +1,43 @@
+[package]
+name = "sn-safety"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+# The notice status token in its link.
+base64 = { workspace = true }
+# The 32 random bytes of a notice status token.
+getrandom = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# The stored hash of a notice status token.
+sha2 = { workspace = true }
+sn-accounts = { path = "../sn-accounts" }
+sn-core = { path = "../sn-core" }
+sn-db = { path = "../sn-db" }
+sn-graph = { path = "../sn-graph" }
+sn-jobs = { path = "../sn-jobs" }
+sn-media = { path = "../sn-media" }
+sn-social = { path = "../sn-social" }
+sqlx = { workspace = true }
+time = { workspace = true, features = ["formatting"] }
+# The lock that runs audit.verify and audit.prune one at a time over the anchor file.
+tokio = { workspace = true, features = ["sync"] }
+tracing = { workspace = true }
+# The notice URL mapping (DESIGN 6.6) and the query of the status and statement routes.
+url = { workspace = true }
+
+[dev-dependencies]
+axum = { workspace = true, features = ["tokio"] }
+http-body-util = { workspace = true }
+sn-events = { path = "../sn-events", features = ["test-seams"] }
+sn-store = { path = "../sn-store" }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time", "sync"] }
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

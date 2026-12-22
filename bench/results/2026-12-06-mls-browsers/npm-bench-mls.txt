@@ -1,0 +1,7 @@
+
+> sn-web@0.0.0 bench:mls
+> node scripts/bench-mls.mjs
+
+SKIPPED Chrome: chromedriver is not on PATH
+SKIPPED Firefox: geckodriver is not on PATH
+no browser driver found: put chromedriver or geckodriver on PATH

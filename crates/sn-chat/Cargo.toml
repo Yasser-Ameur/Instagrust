@@ -1,0 +1,40 @@
+[package]
+name = "sn-chat"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+# The group id of a conversation travels as base64.
+base64 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sn-accounts = { path = "../sn-accounts" }
+sn-core = { path = "../sn-core" }
+sn-db = { path = "../sn-db" }
+sn-devices = { path = "../sn-devices" }
+sn-graph = { path = "../sn-graph" }
+sn-hub = { path = "../sn-hub" }
+sn-jobs = { path = "../sn-jobs" }
+sn-media = { path = "../sn-media" }
+sn-store = { path = "../sn-store" }
+sqlx = { workspace = true }
+time = { workspace = true, features = ["formatting"] }
+# The query of the list route.
+url = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+axum = { workspace = true, features = ["tokio", "http1"] }
+http-body-util = { workspace = true }
+# The native client: identities, certificates and rotations are made with the real sn-mls.
+sn-mls = { path = "../sn-mls" }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time", "sync"] }
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

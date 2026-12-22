@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Stand-in for runuser, for deploy/tests only: `runuser -u <user> -- <command...>` runs the command
+# in the same environment (as the real one does without -l) and logs the user to FAKE_LOG.
+[ "$1" = "-u" ] || { echo "stand-in runuser: unsupported call" >&2; exit 99; }
+user=$2
+shift 2
+[ "$1" = "--" ] && shift
+[ -n "${FAKE_LOG:-}" ] && printf 'runuser as %s\n' "$user" >> "$FAKE_LOG"
+exec "$@"

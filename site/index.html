@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instagrust: a photo and video network where you choose the feed order</title>
+<meta name="description" content="Instagrust is a photo and video network with end to end encrypted chat and a feed you can switch between Ranked and Newest first. One Rust server and a web app, AGPL-3.0.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<style>
+:root {
+	color-scheme: light dark;
+	--bg: #ffffff;
+	--surface: #ffffff;
+	--text: #111111;
+	--text-muted: #5f5f5f;
+	--border: #dbdbdb;
+	--accent: #9c3b1f;
+	--focus: #1d4ed8;
+	--placeholder: #efefef;
+	--on-accent: #ffffff;
+	--font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
+	--mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	--container-max: 1040px;
+	--gutter: 16px;
+	--section-y: 72px;
+	--focus-ring: 2px solid var(--focus);
+	--radius: 12px;
+	--radius-sm: 8px;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: #000000;
+		--surface: #121212;
+		--text: #f5f5f5;
+		--text-muted: #a8a8a8;
+		--border: #363636;
+		--accent: #f29a7c;
+		--focus: #8ab4ff;
+		--placeholder: #1c1c1c;
+		--on-accent: #000000;
+	}
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 1rem; line-height: 1.55; }
+a { color: var(--accent); text-underline-offset: 0.15em; }
+:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+code, pre { font-family: var(--mono); font-size: 0.875rem; }
+code { overflow-wrap: anywhere; }
+.wrap { max-width: var(--container-max); margin: 0 auto; padding: 0 var(--gutter); }
+section { padding: var(--section-y) 0 0; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(1.75rem, 1.2rem + 3.2vw, 3rem); line-height: 1.1; letter-spacing: -0.02em; max-width: 14em; }
+h2 { font-size: clamp(1.4rem, 1.1rem + 1.4vw, 2rem); line-height: 1.2; letter-spacing: -0.01em; margin-bottom: 16px; }
+h3 { font-size: 1rem; }
+.lede { max-width: 38em; color: var(--text-muted); margin-top: 16px; font-size: 1.125rem; }
+.prose { max-width: 40em; }
+.prose p + p { margin-top: 12px; }
+.muted { color: var(--text-muted); }
+
+header { border-bottom: 1px solid var(--border); }
+header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; flex-wrap: wrap; }
+header a.mark rect:first-child { fill: var(--accent); }
+header a.mark g { fill: none; stroke: var(--on-accent); stroke-width: 28; }
+header a.mark { gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; }
+header nav { display: flex; gap: 4px; flex-wrap: wrap; }
+header nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; color: var(--text); text-decoration: none; }
+header nav a:hover { color: var(--accent); }
+
+.hero { padding-top: 48px; display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 880px) { .hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; padding-top: 72px; } }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; }
+.button:hover { filter: brightness(1.08); }
+.link { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* The feed switch: radios first, then the pill labels, then the list, so sibling selectors reorder it with no script. */
+.demo { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+.demo input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pill { display: inline-flex; background: var(--bg); border: 1px solid var(--border); border-radius: 999px; padding: 3px; }
+.pill label { display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; color: var(--text-muted); cursor: pointer; font-weight: 600; }
+#m-ranked:checked ~ .pill label[for="m-ranked"], #m-new:checked ~ .pill label[for="m-new"] { background: var(--text); color: var(--bg); }
+#m-ranked:focus-visible ~ .pill label[for="m-ranked"], #m-new:focus-visible ~ .pill label[for="m-new"] { outline: var(--focus-ring); outline-offset: 2px; }
+.list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+.list li { order: var(--rank); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+#m-new:checked ~ .list li { order: var(--new); }
+.list .who { font-weight: 600; }
+.list .what { color: var(--text-muted); font-size: 0.875rem; grid-column: 1; }
+.list .meta { color: var(--text-muted); font-size: 0.875rem; text-align: right; grid-row: 1 / span 2; grid-column: 2; font-variant-numeric: tabular-nums; }
+.note { display: none; margin-top: 14px; font-size: 0.9375rem; color: var(--text-muted); }
+#m-ranked:checked ~ .note-ranked, #m-new:checked ~ .note-new { display: block; }
+.cap { font-size: 0.8125rem; color: var(--text-muted); margin-top: 12px; }
+
+.cols { display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+pre { margin: 12px 0 0; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; max-width: 100%; }
+
+.shots { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); align-items: start; margin-top: 24px; }
+.shots picture, .shots figure { display: block; margin: 0; }
+.shots img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--placeholder); }
+.shots.phones { grid-template-columns: repeat(2, minmax(0, 280px)); gap: 16px 24px; justify-content: start; }
+.shots figcaption { font-size: 0.8125rem; color: var(--text-muted); margin-top: 8px; }
+.proof { margin-top: 20px; font-size: 0.9375rem; color: var(--text-muted); max-width: 38em; }
+dl.rows { margin: 0; border-top: 1px solid var(--border); }
+dl.rows > div { display: grid; gap: 4px 24px; padding: 16px 0; border-bottom: 1px solid var(--border); grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { dl.rows > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); } }
+dl.rows dt { font-weight: 600; }
+dl.rows dd { margin: 0; color: var(--text-muted); }
+ul.ships { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px 32px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { ul.ships { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+ul.ships li { padding: 10px 0; border-bottom: 1px solid var(--border); }
+
+footer { margin-top: var(--section-y); border-top: 1px solid var(--border); padding: 28px 0 48px; color: var(--text-muted); font-size: 0.9375rem; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header>
+	<div class="wrap">
+		<a class="mark" href="#top" aria-label="Instagrust, top of the page">
+			<svg width="32" height="32" viewBox="0 0 512 512" role="img" aria-label="Two overlapping rounded squares">
+				<rect width="512" height="512" rx="112"></rect>
+				<g>
+					<rect x="180" y="104" width="228" height="228" rx="48"></rect>
+					<rect x="104" y="180" width="228" height="228" rx="48"></rect>
+				</g>
+			</svg>
+			<span class="word">Instagrust</span>
+		</a>
+		<nav aria-label="Page">
+			<a href="#order">Feed order</a>
+			<a href="#product">Screens</a>
+			<a href="#guarantees">Tests</a>
+			<a href="#run">Run it</a>
+		</nav>
+	</div>
+</header>
+
+<main id="top">
+<div class="wrap">
+	<div class="hero">
+		<div>
+			<h1>You choose the order of your feed.</h1>
+			<p class="lede">Instagrust is a photo and video network with end to end encrypted chat, for people who host it themselves. One Rust server and a web app, licensed AGPL-3.0.</p>
+			<div class="actions">
+				<a class="button" href="#run">Run the demo</a>
+				<a class="link" href="#order">Try the switch</a>
+			</div>
+			<p class="proof">Run on Windows 11 against PostgreSQL 18: all 2,096 Rust tests and 3,382 web tests pass. Nothing has run on Linux yet.</p>
+		</div>
+
+		<div class="demo" id="order">
+			<input type="radio" name="mode" id="m-ranked" checked>
+			<input type="radio" name="mode" id="m-new">
+			<div class="pill" role="group" aria-label="Feed order">
+				<label for="m-ranked">Ranked</label>
+				<label for="m-new">Newest first</label>
+			</div>
+			<ol class="list" aria-label="Five sample posts">
+				<li style="--rank:1; --new:2"><span class="who">Mira</span><span class="what">Sunrise from the ridge</span><span class="meta">3 h<br>14 likes, 3 comments</span></li>
+				<li style="--rank:2; --new:4"><span class="who">Ayla</span><span class="what">Stairwell view, Friday</span><span class="meta">20 h<br>40 likes, 9 comments</span></li>
+				<li style="--rank:3; --new:3"><span class="who">Jonas</span><span class="what">Lemons for the tart</span><span class="meta">5 h<br>6 likes, 1 comment</span></li>
+				<li style="--rank:4; --new:1"><span class="who">Tomas</span><span class="what">Flat water at lunchtime</span><span class="meta">1 h<br>1 like, 0 comments</span></li>
+				<li style="--rank:5; --new:5"><span class="who">Noa</span><span class="what">Fog in the pines</span><span class="meta">30 h<br>22 likes, 4 comments</span></li>
+			</ol>
+			<p class="note note-ranked"><strong>Ranked</strong> orders by a score from likes, comments, completed views and age, or by a learned model if the operator turns one on, and it logs what you were shown, with your account. If that model is missing, out of date, or fails on a request, the home feed shows newest first and, like Newest first, stores only counts per hour.</p>
+			<p class="note note-new"><strong>Newest first</strong> shows posts as they were published. It stores counts per hour and no account id.</p>
+			<p class="cap">Five invented posts with invented counts, ordered by the formula in <code>crates/sn-feed/src/score.rs</code>. None has completions. The switch works without JavaScript.</p>
+		</div>
+	</div>
+</div>
+
+<section aria-labelledby="mechanism">
+<div class="wrap cols">
+	<div class="prose">
+		<h2 id="mechanism">The switch is on the feed itself</h2>
+		<p>The order of the home feed is a choice with two named options, shown above the posts. It is not a setting in a menu.</p>
+		<p>Ranked is the default for accounts made by adults, where the operator offers it. Accounts of people under 18 start on newest first, are not offered Ranked, and keep newest first after turning 18 until they change it.</p>
+		<p>By default the score uses the post's own counts and age, and the viewer is not an input. An operator can turn on a learned second stage. It is off in the example configuration, and the privacy notice says so when it is on.</p>
+	</div>
+	<div>
+		<h3>The score, as the server computes it</h3>
+		<pre><code>(likes + 2 * comments + 5 * completions + 1)
+/ (age_hours + 2) ^ 1.5</code></pre>
+		<p class="cap">From <code>crates/sn-feed/src/score.rs</code>, checked by the test <code>score_formula</code> in <code>crates/sn-feed/src/rank.rs</code>.</p>
+	</div>
+</div>
+</section>
+
+<section id="product" aria-labelledby="product-h">
+<div class="wrap">
+	<h2 id="product-h">The app, as it runs</h2>
+	<div class="prose"><p>The home feed on a desktop screen, then the chat screen and the reels feed on a phone. Your browser's light or dark setting picks the theme.</p></div>
+	<div class="shots">
+		<picture>
+			<source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.webp 1x, assets/hero-dark@2x.webp 2x">
+			<img src="assets/hero-light.webp" srcset="assets/hero-light.webp 1x, assets/hero-light@2x.webp 2x" width="1280" height="800" alt="The home feed on a desktop screen: the Ranked and Newest first switch above a row of stories and a photo post of a bicycle against a pink wall" loading="lazy">
+		</picture>
+	</div>
+	<div class="shots phones">
+		<figure>
+			<picture>
+				<source media="(prefers-color-scheme: dark)" srcset="assets/chat-dark.webp 1x, assets/chat-dark@2x.webp 2x">
+				<img src="assets/chat-light.webp" srcset="assets/chat-light.webp 1x, assets/chat-light@2x.webp 2x" width="390" height="844" alt="The chat screen on a phone: a tray of two friends' notes above the Instants entry and two conversations" loading="lazy">
+			</picture>
+			<figcaption>Chat, with the notes tray and the Instants entry.</figcaption>
+		</figure>
+		<figure>
+			<picture>
+				<source media="(prefers-color-scheme: dark)" srcset="assets/reels-dark.webp 1x, assets/reels-dark@2x.webp 2x">
+				<img src="assets/reels-light.webp" srcset="assets/reels-light.webp 1x, assets/reels-light@2x.webp 2x" width="390" height="844" alt="The reels feed on a phone: a vertical video of a wave on a beach at sunset with its author and caption" loading="lazy">
+			</picture>
+			<figcaption>Reels, ranked or popular.</figcaption>
+		</figure>
+	</div>
+	<p class="cap">Captured from a local demo stack by <code>docs/media/capture.py</code>. The people, captions and pictures are invented for the demo.</p>
+</div>
+</section>
+
+<section id="guarantees" aria-labelledby="guarantees-h">
+<div class="wrap">
+	<h2 id="guarantees-h">Tests the repository carries</h2>
+	<dl class="rows">
+		<div><dt>A note reaches mutual followers only, for 24 hours</dt><dd><code>only_mutual_followers_read_a_note_and_nobody_learns_why_not</code> and <code>a_note_older_than_a_day_is_hidden_and_the_job_deletes_it</code> in <code>crates/sn-social/tests/notes.rs</code>.</dd></div>
+		<div><dt>An Instant opens once</dt><dd><code>an_instant_opens_once</code> and <code>unsend_ends_the_recipients_access</code> in <code>crates/sn-social/tests/instants.rs</code>.</dd></div>
+		<div><dt>Newest first leaves counts only</dt><dd><code>non_profiled_pages_leave_counts_only</code> in <code>crates/sn-events/tests/totals.rs</code>.</dd></div>
+		<div><dt>A minor is refused the ranked modes</dt><dd><code>a_minor_is_refused_the_ranked_modes</code> in <code>crates/sn-api/tests/minor_defaults.rs</code>.</dd></div>
+		<div><dt>Every restriction carries a statement of reasons</dt><dd><code>statement_on_every_restriction</code> in <code>crates/sn-safety/tests/moderation.rs</code>. <code>preserve_creates_holds</code> in the same file covers evidence holds.</dd></div>
+		<div><dt>A removed member cannot read later messages</dt><dd><code>removed_member_cannot_decrypt_later_epochs</code> in <code>crates/sn-mls/tests/adversarial.rs</code>. It tests the MLS library, not the web chat.</dd></div>
+		<div><dt>Stories expire</dt><dd><code>story_expires_and_job_deletes</code> in <code>crates/sn-social/tests/kinds.rs</code>.</dd></div>
+		<div><dt>Camera metadata does not survive upload</dt><dd><code>exif_stripped</code> in <code>crates/sn-media/tests/image.rs</code>.</dd></div>
+	</dl>
+	<p class="cap">These tests passed on Windows 11. Those in the notes, Instants, events, API, safety and accounts files ran against PostgreSQL 18, and the metadata and MLS tests need no database. Nothing has run on Linux, and only Chromium has been used on the app.</p>
+</div>
+</section>
+
+<section aria-labelledby="ships-h">
+<div class="wrap">
+	<h2 id="ships-h">What is in it</h2>
+	<ul class="ships">
+		<li>Photo posts, reels and stories that expire after 24 hours</li>
+		<li>Likes, comments, follows, blocks, mutes and private accounts</li>
+		<li>Notes: a 60 character status for your mutual followers</li>
+		<li>Instants: a photo they open once, with a private archive for you</li>
+		<li>Direct chat with MLS, files and voice notes, and linking a device by a scanned or pasted code</li>
+		<li>Encrypted chat backup, off until you turn it on</li>
+		<li>Password or passkey sign up, with a recovery kit</li>
+		<li>Screens for downloading your data and deleting your account</li>
+		<li>Reports, moderator and admin roles, statements of reasons, evidence holds and a hash chained audit log</li>
+		<li>Privacy notice, terms and imprint filled from the server's configuration</li>
+	</ul>
+	<div class="prose" style="margin-top:20px"><p>It is not federated, has no native app, sends no email or push notification and carries no advertising. The web app has a manifest and a service worker.</p></div>
+</div>
+</section>
+
+<section id="run" aria-labelledby="run-h">
+<div class="wrap">
+	<h2 id="run-h">Run it</h2>
+	<div class="prose"><p>This builds the server and the web app, then starts a local demo stack. It needs git, Rust, Node 24, PostgreSQL 18, Caddy, FFmpeg and Python 3. Tried on Windows 11 only.</p>
+		<p>The README lists the wasm tool to install first and the four database roles, and the variables <code>scripts/demo_stack.py</code> reads.</p></div>
+	<pre><code>cargo build --locked -p sn-server
+npm --prefix web ci &amp;&amp; npm --prefix web run build:wasm &amp;&amp; npm --prefix web run build
+python3 scripts/demo_stack.py up</code></pre>
+	<p class="cap">The script prints the address it serves. Stop it with <code>python3 scripts/demo_stack.py down</code>.</p>
+</div>
+</section>
+</main>
+
+<footer>
+	<div class="wrap">
+		<span>AGPL-3.0, see LICENSE in the repository</span>
+		<span>Version 0.1.0, first release</span>
+		<span>README.md and docs/spec in the repository</span>
+	</div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily snd off site retention (DESIGN 6.3)
+
+[Timer]
+OnCalendar=*-*-* 05:00:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

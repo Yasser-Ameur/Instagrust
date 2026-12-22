@@ -1,0 +1,50 @@
+name: fuzz
+
+# The four libFuzzer targets of THREAT-MODEL section 9, ten minutes each, once a week and on
+# demand. The same input shapes run on every push as plain tests (crates/sn-api/tests/fuzz_twins.rs);
+# this job is the coverage-guided search that those cannot do.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+# CI reads the code and nothing else: no deploy secrets, no write access (THREAT-MODEL T42).
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [fuzz_mls_header, fuzz_key_package, fuzz_ffprobe_json, fuzz_exif]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # libFuzzer needs a nightly compiler for its sanitizer flags.
+      - name: Install nightly
+        run: rustup toolchain install nightly --profile minimal
+      - name: Install cargo-fuzz
+        run: cargo +nightly install cargo-fuzz --version 0.13.2 --locked
+      - name: Fuzz ${{ matrix.target }} for ten minutes
+        run: cargo +nightly fuzz run ${{ matrix.target }} -- -max_total_time=600 -rss_limit_mb=2048
+        working-directory: fuzz
+      # A crash leaves its input in fuzz/artifacts; keep it so the failure can be replayed.
+      - name: Keep the crashing input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}
+          if-no-files-found: ignore

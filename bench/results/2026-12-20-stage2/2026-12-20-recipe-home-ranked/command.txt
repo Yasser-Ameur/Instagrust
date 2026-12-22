@@ -1,0 +1,1 @@
+sn-bench load feed --surface home --mode ranked --rate 100 --duration 60s --warmup 30s --addr 127.0.0.1:6200 --users-from-dataset D1 --data-dir <seed folder> --results-dir <results folder>/recipe --id recipe-home-ranked

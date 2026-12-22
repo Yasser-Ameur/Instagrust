@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# archive_command of PostgreSQL (DESIGN 6.3): compress one WAL segment, encrypt it to the age
+# recipients, and put it off site. Called as `snd-wal-archive %p %f` by the postgres user.
+#
+# It exits 0 only when the segment is stored, because PostgreSQL then recycles it. A failure exits
+# non zero and PostgreSQL tries the same segment again, so WAL piles up in pg_wal until the cause
+# is fixed (the alert SndWalArchiveFailing). A segment is never replaced.
+#
+# Idempotent for a crash: PostgreSQL may call this again for a segment that already went up (it
+# crashed between the upload and its own record). Each segment has a second object,
+# `<name>.sha256`, holding the SHA-256 of the plaintext segment (age output differs on every run,
+# so the stored ciphertext cannot be compared). The order is: read the stored hash; when there is
+# none, upload the hash first (`--immutable`); when it exists and is equal go on, when it differs
+# refuse; then upload the encrypted object only if it is not there. So every crash point converges:
+# hash without object uploads the object, hash and object is a success, and a different segment
+# under the same name is refused with exit 1 and replaces nothing. An object with no hash at all
+# (no version of this script writes that) is refused, because nothing proves it is the same.
+set -euo pipefail
+
+if [ "$#" -ne 2 ]; then
+    echo "usage: $0 <path of the segment> <name of the segment>" >&2
+    exit 2
+fi
+path=$1
+name=$2
+
+. "${SND_BACKUP_ENV:-/etc/snd-backup/env}"
+: "${SND_OFFSITE:?}" "${SND_AGE_RECIPIENTS:?}" "${RCLONE_CONFIG:?}"
+export RCLONE_CONFIG
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+sha=$(sha256sum < "$path" | cut -d' ' -f1)
+hash_object="$SND_OFFSITE/wal/$name.sha256"
+
+# object_exists: 0 when the encrypted object is off site. A listing that fails for a reason other
+# than a missing folder (rclone exit 3, nothing archived yet) stops the run.
+object_exists() {
+    local listing status=0
+    listing=$(rclone lsf --include "$name.gz.age" "$SND_OFFSITE/wal") || status=$?
+    if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
+        echo "snd-wal-archive: cannot list the archive (rclone exit $status)" >&2
+        exit 1
+    fi
+    [ -n "$listing" ]
+}
+
+status=0
+stored=$(rclone cat "$hash_object") || status=$?
+case $status in
+    0)
+        if [ "$stored" != "$sha" ]; then
+            echo "snd-wal-archive: $name is already off site with other content (stored $stored, this segment $sha); refused, nothing replaced" >&2
+            exit 1
+        fi
+        ;;
+    3 | 4)
+        if object_exists; then
+            echo "snd-wal-archive: $name.gz.age is off site with no hash to compare; refused, nothing replaced" >&2
+            exit 1
+        fi
+        printf '%s' "$sha" > "$work/hash"
+        rclone copyto --immutable "$work/hash" "$hash_object"
+        ;;
+    *)
+        echo "snd-wal-archive: cannot read $hash_object (rclone exit $status)" >&2
+        exit 1
+        ;;
+esac
+
+if object_exists; then
+    exit 0
+fi
+gzip -c -- "$path" | age -R "$SND_AGE_RECIPIENTS" -o "$work/$name.gz.age"
+rclone copyto --immutable "$work/$name.gz.age" "$SND_OFFSITE/wal/$name.gz.age"

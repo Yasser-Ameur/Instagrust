@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stand-in for curl, for deploy/tests only: prints the file FAKE_METRICS (or fails when unset).
+[ -n "${FAKE_METRICS:-}" ] && [ -f "$FAKE_METRICS" ] && { cat "$FAKE_METRICS"; exit 0; }
+exit 7

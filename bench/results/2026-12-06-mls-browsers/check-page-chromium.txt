@@ -1,0 +1,22 @@
+browser: chromium 151.0.7922.34
+Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36
+Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36
+init (compile and instantiate): 26.5 ms
+round trip: ok
+round trip, first call: 34.4 ms
+round trip: ok
+round trip, second call: 10.3 ms
+create client                                runs  20  p50     0.000 ms  p99     0.100 ms
+generate 100 key packages                    runs  20  p50    12.400 ms  p99    17.500 ms
+create group                                 runs 100  p50     0.100 ms  p99     0.200 ms
+add a device (commit, welcome, merge)        runs 100  p50     0.700 ms  p99     1.300 ms
+encrypt 1 KiB                                runs 100  p50     0.100 ms  p99     0.200 ms
+P13 create+add+encrypt (target p99 50 ms)    runs 100  p50     0.900 ms  p99     1.700 ms
+P13 process 1 KiB (target p99 5 ms)          runs 100  p50     0.100 ms  p99     0.200 ms
+process a commit, 2 member group             runs  40  p50     0.400 ms  p99     1.800 ms
+process a commit, 50 member group            runs  40  p50     1.200 ms  p99     1.800 ms
+stream encrypt 10 MiB                        runs   5  p50    82.800 ms  p99    87.000 ms
+memory before STREAM: wasm 29.6 MiB, JS heap 68.9 MiB
+stream 100 MiB chunked (seal and open): 1926 ms, wasm 29.6 MiB, JS heap 68.9 MiB
+stream 100 MiB whole buffers (seal and open): 2231 ms, wasm 229.8 MiB, JS heap 68.9 MiB
+DONE ok

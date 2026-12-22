@@ -1,0 +1,52 @@
+browser: chromium 151.0.7922.34
+Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36
+Loading Wasm module...
+
+running 1 test
+test p13_browser ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 filtered out; finished in 7.83s
+
+
+console: P13 in Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36
+console: create client                                runs  20  p50     0.055 ms  p99     0.500 ms
+console: generate 100 key packages                    runs  20  p50    19.230 ms  p99    30.035 ms
+console: create group                                 runs 100  p50     0.190 ms  p99     0.335 ms
+console: add a device (commit, welcome, merge)        runs 100  p50     1.250 ms  p99     1.680 ms
+console: encrypt 1 KiB                                runs 100  p50     0.130 ms  p99     0.280 ms
+console: P13 create+add+encrypt (target p99 50 ms)    runs 100  p50     1.570 ms  p99     2.255 ms
+console: P13 process 1 KiB (target p99 5 ms)          runs 100  p50     0.175 ms  p99     0.310 ms
+console: process a commit, 2 member group             runs  40  p50     0.835 ms  p99     3.360 ms
+console: process a commit, 50 member group            runs  40  p50     1.970 ms  p99     4.310 ms
+console: stream encrypt 10 MiB                        runs   5  p50   116.195 ms  p99   122.250 ms
+console: max group: 512 leaves
+console: largest commit 55419 B, largest welcome 105307 B (caps 524288 B each)
+console: adding the 512th device: commit 42813 B, welcome 96221 B, add 92.815 ms, a member processes it in 9.430 ms
+console: stream 100 MiB chunked (seal and open): 2320 ms, wasm memory 25.4 -> 25.4 MiB
+console: stream 100 MiB whole buffers (seal and open): 2371 ms, wasm memory 25.4 -> 225.6 MiB
+browser: firefox 161.0.1
+Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0
+Loading Wasm module...
+
+running 1 test
+test p13_browser ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 filtered out; finished in 10.07s
+
+
+console: P13 in Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0
+console: create client                                runs  20  p50     0.100 ms  p99     0.200 ms
+console: generate 100 key packages                    runs  20  p50    29.280 ms  p99    41.960 ms
+console: create group                                 runs 100  p50     0.260 ms  p99     0.820 ms
+console: add a device (commit, welcome, merge)        runs 100  p50     1.800 ms  p99     7.220 ms
+console: encrypt 1 KiB                                runs 100  p50     0.180 ms  p99     1.320 ms
+console: P13 create+add+encrypt (target p99 50 ms)    runs 100  p50     2.280 ms  p99     8.200 ms
+console: P13 process 1 KiB (target p99 5 ms)          runs 100  p50     0.240 ms  p99     2.380 ms
+console: process a commit, 2 member group             runs  40  p50     1.200 ms  p99     2.980 ms
+console: process a commit, 50 member group            runs  40  p50     2.880 ms  p99    15.660 ms
+console: stream encrypt 10 MiB                        runs   5  p50   145.600 ms  p99   183.080 ms
+console: max group: 512 leaves
+console: largest commit 55419 B, largest welcome 105307 B (caps 524288 B each)
+console: adding the 512th device: commit 42813 B, welcome 96221 B, add 123.420 ms, a member processes it in 12.400 ms
+console: stream 100 MiB chunked (seal and open): 2826 ms, wasm memory 25.4 -> 25.4 MiB
+console: stream 100 MiB whole buffers (seal and open): 2746 ms, wasm memory 25.4 -> 225.6 MiB

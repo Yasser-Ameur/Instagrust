@@ -1,0 +1,10 @@
+# A workspace for scripts/count-crates.test.mjs. `app` reaches every kind of edge once; the
+# test states which packages the production build of `app` compiles.
+[workspace]
+members = [
+    "app", "norm", "feat", "opt", "phantom", "bld", "devdep", "devonly", "win", "pm", "pmdep",
+    "normbld", "winbld", "lin", "sse", "avx",
+]
+# `outside` is a dependency of `app` that is no member: the count of packages outside the workspace.
+exclude = ["outside"]
+resolver = "2"

@@ -1,0 +1,47 @@
+[package]
+name = "sn-social"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+base64 = { workspace = true }
+# The counter stream's body.
+futures-util = { workspace = true }
+moka = { workspace = true, features = ["sync"] }
+roaring = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sn-accounts = { path = "../sn-accounts" }
+sn-core = { path = "../sn-core" }
+sn-db = { path = "../sn-db" }
+sn-graph = { path = "../sn-graph" }
+sn-jobs = { path = "../sn-jobs" }
+sqlx = { workspace = true }
+time = { workspace = true, features = ["formatting"] }
+# The task a write runs in, so a dropped request cannot cancel it between its commit and its events.
+tokio = { workspace = true, features = ["rt", "sync"] }
+tracing = { workspace = true }
+unicode-properties = { workspace = true }
+unicode-segmentation = { workspace = true }
+url = { workspace = true }
+
+[features]
+# The pause points the integration tests hold a write at. Only the dev-dependency below enables
+# it; no production build has it.
+test-seams = []
+
+[dev-dependencies]
+base64 = { workspace = true }
+sn-social = { path = ".", features = ["test-seams"] }
+axum = { workspace = true, features = ["tokio"] }
+http-body-util = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time", "sync"] }
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

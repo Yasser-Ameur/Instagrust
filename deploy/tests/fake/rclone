@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Stand-in for rclone over a local folder, for deploy/tests only. `offsite:x/y` is the folder
+# $FAKE_REMOTE/x/y. It proves control flow, never rclone, encryption or a provider.
+#
+# Failure injection: FAKE_RCLONE_FAIL="cat=1 lsf=3:wal" makes the command fail with that exit code,
+# only for a path that contains the text after the colon when there is one.
+# FAKE_RCLONE_CAT_PARTIAL=1 makes `cat` print a few bytes and then fail.
+set -u
+
+cmd=""
+pos=()
+immutable=0 minage="" include="" format="" filesfrom=""
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        --immutable) immutable=1 ;;
+        --files-only | -R) ;;
+        --min-age) minage=$2; shift ;;
+        --include) include=$2; shift ;;
+        --format) format=$2; shift ;;
+        --files-from) filesfrom=$2; shift ;;
+        --max-depth) shift ;;
+        -*) ;;
+        *) if [ -z "$cmd" ]; then cmd=$1; else pos+=("$1"); fi ;;
+    esac
+    shift
+done
+
+remote() { printf '%s/%s' "$FAKE_REMOTE" "${1#*:}"; }
+
+for rule in ${FAKE_RCLONE_FAIL:-}; do
+    name=${rule%%=*}
+    rest=${rule#*=}
+    code=${rest%%:*}
+    only=""
+    case $rest in *:*) only=${rest#*:} ;; esac
+    if [ "$name" = "$cmd" ] && { [ -z "$only" ] || [[ "${pos[*]:-}" == *"$only"* ]]; }; then
+        echo "stand-in rclone: injected failure of $cmd (exit $code)" >&2
+        exit "$code"
+    fi
+done
+
+case $cmd in
+    copyto)
+        src=${pos[0]}
+        dst=$(remote "${pos[1]}")
+        if [ "$immutable" = 1 ] && [ -e "$dst" ]; then
+            echo "stand-in rclone: $dst exists and --immutable forbids replacing it" >&2
+            exit 1
+        fi
+        mkdir -p "$(dirname "$dst")"
+        cp -- "$src" "$dst"
+        ;;
+    cat)
+        p=$(remote "${pos[0]}")
+        if [ ! -d "$(dirname "$p")" ]; then echo "directory not found" >&2; exit 3; fi
+        if [ ! -f "$p" ]; then echo "object not found" >&2; exit 4; fi
+        if [ "${FAKE_RCLONE_CAT_PARTIAL:-0}" = 1 ]; then
+            head -c 5 "$p"
+            exit 1
+        fi
+        cat -- "$p"
+        ;;
+    rcat)
+        dst=$(remote "${pos[0]}")
+        mkdir -p "$(dirname "$dst")"
+        cat > "$dst"
+        ;;
+    lsf)
+        d=$(remote "${pos[0]}")
+        if [ ! -d "$d" ]; then echo "directory not found" >&2; exit 3; fi
+        for f in $(ls -1 "$d" | LC_ALL=C sort); do
+            [ -f "$d/$f" ] || continue
+            # shellcheck disable=SC2053
+            if [ -n "$include" ] && [[ $f != $include ]]; then continue; fi
+            if [ "$format" = tp ]; then
+                printf '%s;%s\n' "$(date -u -d "@$(stat -c %Y "$d/$f")" '+%Y-%m-%d %H:%M:%S')" "$f"
+            else
+                printf '%s\n' "$f"
+            fi
+        done
+        ;;
+    deletefile)
+        p=$(remote "${pos[0]}")
+        [ -f "$p" ] || { echo "object not found" >&2; exit 4; }
+        rm -f -- "$p"
+        ;;
+    delete)
+        d=$(remote "${pos[0]}")
+        [ -d "$d" ] || { echo "directory not found" >&2; exit 3; }
+        if [ -n "$filesfrom" ]; then
+            while IFS= read -r f; do [ -n "$f" ] && rm -f -- "$d/$f"; done < "$filesfrom"
+        else
+            days=${minage%d}
+            find "$d" -maxdepth 1 -type f -mmin "+$((days * 1440))" -exec rm -f -- {} +
+        fi
+        ;;
+    *)
+        echo "stand-in rclone: unsupported command '$cmd'" >&2
+        exit 99
+        ;;
+esac

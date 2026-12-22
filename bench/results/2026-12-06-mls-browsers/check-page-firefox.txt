@@ -1,0 +1,22 @@
+browser: firefox 161.0.1
+Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0
+Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0
+init (compile and instantiate): 28.0 ms
+round trip: ok
+round trip, first call: 14.0 ms
+round trip: ok
+round trip, second call: 14.0 ms
+create client                                runs  20  p50     0.000 ms  p99     0.000 ms
+generate 100 key packages                    runs  20  p50    21.000 ms  p99    32.000 ms
+create group                                 runs 100  p50     0.000 ms  p99     2.000 ms
+add a device (commit, welcome, merge)        runs 100  p50     1.000 ms  p99     3.000 ms
+encrypt 1 KiB                                runs 100  p50     0.000 ms  p99     1.000 ms
+P13 create+add+encrypt (target p99 50 ms)    runs 100  p50     2.000 ms  p99     5.000 ms
+P13 process 1 KiB (target p99 5 ms)          runs 100  p50     0.000 ms  p99     1.000 ms
+process a commit, 2 member group             runs  40  p50     1.000 ms  p99     1.000 ms
+process a commit, 50 member group            runs  40  p50     2.000 ms  p99     3.000 ms
+stream encrypt 10 MiB                        runs   5  p50    89.000 ms  p99    96.000 ms
+memory before STREAM: wasm 29.6 MiB, JS heap n/a MiB
+stream 100 MiB chunked (seal and open): 1777 ms, wasm 29.6 MiB, JS heap n/a MiB
+stream 100 MiB whole buffers (seal and open): 2328 ms, wasm 229.8 MiB, JS heap n/a MiB
+DONE ok

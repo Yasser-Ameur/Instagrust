@@ -1,0 +1,364 @@
+/* Shared by the sign up, sign in, sign out and recovery kit screens. Logical properties only, so
+   right to left text lays out the same way; every control is at least the 44 px touch target. */
+
+.auth {
+	max-width: 28rem;
+	margin: 0 auto;
+	padding: var(--space-5) var(--gutter);
+}
+
+.auth h1 {
+	margin: 0 0 var(--space-4);
+	font-size: var(--text-xl);
+	line-height: 1.15;
+	letter-spacing: -0.02em;
+}
+
+/* Signed in, a screen's title is the size of every other title of the app, and a section's 16 px. */
+.app.signed-in .auth h1 {
+	font-size: var(--text-lg);
+	font-weight: 700;
+	letter-spacing: 0;
+}
+
+.app.signed-in .auth h2 {
+	font-size: 1rem;
+	font-weight: 700;
+}
+
+.auth-lead {
+	margin: 0 0 var(--space-5);
+	color: var(--text-muted);
+}
+
+/* Back online, the sentence under the sign in heading keeps its place, unseen and unread. Here and
+   not in the component, whose own style would be one more style sheet before sign in shows. */
+.auth-lead.back-online {
+	visibility: hidden;
+}
+
+.auth-field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0 0 var(--space-4);
+	padding: 0;
+	border: 0;
+	min-inline-size: 0;
+}
+
+.auth-field > label,
+.auth-field > legend {
+	padding: 0;
+	font-weight: 600;
+}
+
+.auth-wrap {
+	overflow-wrap: anywhere;
+}
+
+.auth-hint {
+	margin: 0;
+	color: var(--text-muted);
+	font-size: var(--text-sm);
+}
+
+.auth-error {
+	margin: 0;
+	color: var(--accent);
+	font-size: var(--text-sm);
+	font-weight: 600;
+}
+
+.auth input[type='text'],
+.auth input[type='password'],
+.auth select {
+	inline-size: 100%;
+	min-block-size: var(--touch);
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--placeholder);
+	color: var(--text);
+	font: inherit;
+}
+
+.auth input[aria-invalid='true'],
+.auth select[aria-invalid='true'] {
+	border-color: var(--accent);
+	border-width: 2px;
+}
+
+.auth-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+.auth-row > * {
+	flex: 1 1 8rem;
+	min-inline-size: 0;
+}
+
+.auth-password {
+	display: flex;
+	gap: var(--space-2);
+}
+
+.auth-password input {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.auth-check {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-block-size: var(--touch);
+	min-inline-size: var(--touch);
+	cursor: pointer;
+}
+
+/* The label is the checkbox's hit area: at least 44 by 44 px around the 24 px box, at the text size
+   of the page, and 8 px clear of the link below it. */
+.auth-check input {
+	inline-size: 24px;
+	block-size: 24px;
+	margin: 0;
+	font: inherit;
+	flex: none;
+	accent-color: var(--accent);
+}
+
+/* A switch: the label at the start, a 44 by 26 track at the end, a 22 px knob drawn as a gradient so
+   every engine paints it. */
+.auth-check:has(input[role='switch']) {
+	justify-content: space-between;
+}
+
+.auth-check input[role='switch'] {
+	order: 1;
+	appearance: none;
+	-webkit-appearance: none;
+	inline-size: 44px;
+	block-size: 26px;
+	border-radius: 13px;
+	background-color: var(--border);
+	background-image: radial-gradient(circle closest-side, #ffffff 96%, transparent 100%);
+	background-repeat: no-repeat;
+	background-size: 22px 22px;
+	background-position: 2px 2px;
+	cursor: pointer;
+}
+
+.auth-check input[role='switch']:dir(rtl) {
+	background-position: calc(100% - 2px) 2px;
+}
+
+.auth-check input[role='switch']:checked {
+	background-color: var(--accent);
+	background-position: calc(100% - 2px) 2px;
+}
+
+.auth-check input[role='switch']:checked:dir(rtl) {
+	background-position: 2px 2px;
+}
+
+.auth-check input[role='switch']:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.auth-check input[role='switch'] {
+		transition:
+			background-position var(--dur-press) var(--ease),
+			background-color var(--dur-press) var(--ease);
+	}
+}
+
+.auth-check + .auth-hint {
+	margin-block-start: var(--space-2);
+}
+
+.auth-button,
+.auth-secondary {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-block-size: var(--touch);
+	min-inline-size: var(--touch);
+	padding: var(--space-2) var(--space-4);
+	border-radius: var(--radius-sm);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.auth-button {
+	inline-size: 100%;
+	border: 0;
+	background: var(--accent);
+	color: var(--on-accent);
+}
+
+.auth-button:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.auth-secondary {
+	border: 0;
+	background: var(--placeholder);
+	color: var(--text);
+}
+
+/* A list of links in settings: rows of 48 px with a chevron at the end and a hairline between. */
+.auth-list {
+	margin: var(--space-4) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.auth-list li + li {
+	border-block-start: 1px solid var(--hairline);
+}
+
+.auth-list a {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-block-size: 48px;
+	color: var(--text);
+	text-decoration: none;
+}
+
+.auth-list a::after {
+	content: '';
+	flex: none;
+	inline-size: 8px;
+	block-size: 8px;
+	border-block-start: 2px solid var(--text-muted);
+	border-inline-end: 2px solid var(--text-muted);
+	transform: rotate(45deg);
+}
+
+.auth-list a:dir(rtl)::after {
+	transform: rotate(-135deg);
+}
+
+.auth-alert {
+	margin: 0 0 var(--space-4);
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--accent);
+	border-radius: var(--radius-sm);
+	background: var(--surface);
+}
+
+.auth-alert:empty {
+	display: none;
+}
+
+.auth-alt {
+	margin: var(--space-5) 0 0;
+}
+
+.auth-alt a,
+.auth-link {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: var(--touch);
+}
+
+/* A short window, at most 500 px tall and at least 568 px wide: a phone in landscape from 568 x 320
+   up, or a short desktop window. The form keeps its 44 px targets and its 8 px clearances but closes
+   up, so a field and its submit control lie at most one scroll apart in the room the keyboard
+   leaves. Sign up lays its fields side by side with the submit beside the terms, under the fields
+   it sends; sign in and profile settings put the submit under their first field. The class comes
+   from the shell, which measures the window when no keyboard can show (window_size.ts): a media
+   query on the height switches as a keyboard that shrinks the page opens. */
+:root.short-screen .auth {
+	padding-block: var(--space-3);
+}
+
+:root.short-screen .auth h1 {
+	margin-block-end: var(--space-2);
+}
+
+:root.short-screen .auth-lead {
+	margin-block-end: var(--space-3);
+}
+
+:root.short-screen .auth-field {
+	margin-block-end: var(--space-2);
+}
+
+:root.short-screen .auth:has(.auth-signup),
+:root.short-screen .auth:has(.auth-columns) {
+	max-width: 48rem;
+}
+
+:root.short-screen .auth-signup {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-areas:
+		'user pass'
+		'birth terms'
+		'birth submit';
+	grid-template-rows: auto auto 1fr;
+	align-items: start;
+	column-gap: var(--space-4);
+}
+
+/* Month and year stay on one row in a half width column. */
+:root.short-screen .su-birth .auth-row {
+	flex-wrap: nowrap;
+}
+
+:root.short-screen .auth-signup.invite {
+	grid-template-areas:
+		'user pass'
+		'birth invite'
+		'terms submit';
+}
+
+:root.short-screen .su-user {
+	grid-area: user;
+}
+:root.short-screen .su-pass {
+	grid-area: pass;
+}
+:root.short-screen .su-birth {
+	grid-area: birth;
+}
+:root.short-screen .su-invite {
+	grid-area: invite;
+}
+:root.short-screen .su-terms {
+	grid-area: terms;
+}
+:root.short-screen .su-submit {
+	grid-area: submit;
+}
+
+:root.short-screen .auth-columns {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-areas:
+		'first second'
+		'submit second';
+	grid-template-rows: auto 1fr;
+	align-items: start;
+	column-gap: var(--space-4);
+}
+
+:root.short-screen .auth-columns > :first-child {
+	grid-area: first;
+}
+:root.short-screen .auth-columns > :nth-child(2) {
+	grid-area: second;
+}
+:root.short-screen .auth-columns > .auth-button {
+	grid-area: submit;
+}

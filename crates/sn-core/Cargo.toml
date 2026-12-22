@@ -1,0 +1,27 @@
+[package]
+name = "sn-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+toml = { workspace = true, features = ["std", "serde", "parse"] }
+tracing = { workspace = true }
+unicode-properties = { workspace = true }
+
+[dev-dependencies]
+futures-util = { workspace = true }
+http-body-util = { workspace = true }
+proptest = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

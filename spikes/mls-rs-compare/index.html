@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>mls-rs P13 comparison</title>
+	</head>
+	<body>
+		<pre id="output">Loading...</pre>
+		<script type="module">
+			// Built by: cargo build --release --target-dir target --target wasm32-unknown-unknown, then
+			// ../../.tools/bin/wasm-bindgen --target web --out-dir pkg target/wasm32-unknown-unknown/release/mls_rs_compare.wasm
+			import init, { run_p13 } from './pkg/mls_rs_compare.js';
+			const out = document.getElementById('output');
+			try {
+				const t0 = performance.now();
+				await init();
+				const lines = [navigator.userAgent, `init (compile and instantiate): ${(performance.now() - t0).toFixed(1)} ms`];
+				lines.push(run_p13());
+				lines.push(lines.at(-1).startsWith('error') ? 'DONE failed' : 'DONE ok');
+				out.textContent = lines.join('\n');
+			} catch (e) {
+				out.textContent = `error: ${e}\nDONE failed`;
+			}
+		</script>
+	</body>
+</html>

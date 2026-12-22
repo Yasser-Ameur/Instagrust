@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly snd blob snapshot (DESIGN 6.3)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

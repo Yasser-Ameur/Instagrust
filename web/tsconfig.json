@@ -1,0 +1,9 @@
+{
+	"extends": "$app/tsconfig",
+	"include": ["src", "test", "scripts", "vite.config.ts", "eslint.config.js"],
+	"exclude": ["src/service-worker", "src/service-worker.ts"],
+	"compilerOptions": {
+		"strict": true,
+		"types": ["$app/types", "node"]
+	}
+}

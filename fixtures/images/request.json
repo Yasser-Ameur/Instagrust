@@ -1,0 +1,1 @@
+{"input":"fixtures/images/landscape.jpg","out_dir":"target/media-worker-demo","max_pixels":50000000,"max_input_bytes":31457280,"widths":[1080,640,320],"jpeg_quality":82,"max_memory_bytes":536870912}

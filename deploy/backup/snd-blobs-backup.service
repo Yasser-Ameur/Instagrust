@@ -1,0 +1,23 @@
+# The nightly blob snapshot of DESIGN 6.3 (snd-blobs-backup, run by snd-blobs-backup.timer).
+# Root reads the storage root; ReadOnlyPaths and ProtectSystem=strict keep the unit from changing
+# anything under it. The restic cache lives in /var/cache/snd-restic.
+[Unit]
+Description=snd nightly blob snapshot with restic, 7 day forget
+After=local-fs.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/snd/backup/snd-blobs-backup
+CacheDirectory=snd-restic
+TimeoutStartSec=6h
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadOnlyPaths=/var/lib/snd
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true

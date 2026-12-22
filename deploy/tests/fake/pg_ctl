@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Stand-in for pg_ctl, for deploy/tests only. `start` fails the way the real one does when the data
+# directory holds no postgresql.conf or pg_hba.conf (a Debian base backup holds neither).
+# FAKE_LOG, when set, receives the action and the -o options.
+data="" action="" opts=""
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        -D) data=$2; shift ;;
+        -o) opts=$2; shift ;;
+        start | stop) action=$1 ;;
+    esac
+    shift
+done
+[ -n "${FAKE_LOG:-}" ] && printf 'pg_ctl %s -o [%s]\n' "$action" "$opts" >> "$FAKE_LOG"
+if [ "$action" = start ]; then
+    for f in postgresql.conf pg_hba.conf pg_ident.conf; do
+        if [ ! -f "$data/$f" ]; then
+            echo "postgres: could not access the server configuration file \"$data/$f\": No such file or directory" >&2
+            echo "pg_ctl: could not start server" >&2
+            exit 1
+        fi
+    done
+    [ -n "${FAKE_LOG:-}" ] && { echo "conf: $(tr '\n' '|' < "$data/postgresql.conf")" >> "$FAKE_LOG"; }
+fi
+exit 0

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Stand-in for the snd binary, for deploy/tests only: prints its arguments and whether the two
+# database URL variables reached it.
+echo "args: $*"
+echo "app url set: ${SND_DATABASE_URL:+yes}"
+echo "migrate url set: ${SND_MIGRATE_DATABASE_URL:+yes}"

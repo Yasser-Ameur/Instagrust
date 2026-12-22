@@ -1,0 +1,56 @@
+[package]
+name = "sn-api"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# `tokio` brings ConnectInfo, `original-uri` the full path the session layer reads when nested,
+# `matched-path` the route label of the request metrics.
+axum = { workspace = true, features = ["tokio", "original-uri", "matched-path"] }
+# The credential id of a passkey assertion is base64url; already in the tree through sn-accounts.
+base64 = { workspace = true }
+# The development media host streams a file in pieces (`stream::try_unfold`); already in the
+# tree through axum.
+futures-util = { workspace = true }
+getrandom = { workspace = true }
+serde_json = { workspace = true }
+sn-accounts = { path = "../sn-accounts" }
+sn-chat = { path = "../sn-chat" }
+sn-core = { path = "../sn-core" }
+sn-db = { path = "../sn-db" }
+sn-devices = { path = "../sn-devices" }
+sn-events = { path = "../sn-events" }
+sn-feed = { path = "../sn-feed" }
+sn-graph = { path = "../sn-graph" }
+sn-hub = { path = "../sn-hub" }
+sn-jobs = { path = "../sn-jobs" }
+sn-media = { path = "../sn-media" }
+sn-privacy = { path = "../sn-privacy" }
+sn-safety = { path = "../sn-safety" }
+sn-social = { path = "../sn-social" }
+sn-store = { path = "../sn-store" }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time", "sync", "fs", "io-util", "macros"] }
+# `util` boxes the layered application into `AppService`; already in the tree through axum.
+tower = { workspace = true, features = ["util"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+# The hardening tests (authz_matrix, no_existence_leak, no_secrets_in_logs, minor_defaults,
+# rate_limits) sign up with a real identity and certify devices through the mounted routes, as
+# sn-server's tests do; serve the application on a socket and open a WebSocket to it; and capture
+# the log. Every one is in the server's tree already.
+http-body-util = { workspace = true }
+hyper = { workspace = true, features = ["server", "http1"] }
+hyper-util = { workspace = true, features = ["tokio", "server", "http1"] }
+sha2 = { workspace = true }
+sn-mls = { path = "../sn-mls" }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time", "net", "io-util"] }
+tokio-tungstenite = { workspace = true, features = ["handshake"] }
+tracing-subscriber = { workspace = true, features = ["fmt"] }
+
+[lints]
+workspace = true

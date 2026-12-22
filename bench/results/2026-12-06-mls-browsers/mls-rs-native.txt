@@ -1,0 +1,9 @@
+create client                                runs  20  p50     0.040 ms  p99     0.134 ms
+generate 100 key packages                    runs  20  p50    24.171 ms  p99    45.408 ms
+create group                                 runs 100  p50     0.176 ms  p99     0.258 ms
+add a device (commit, welcome, apply)        runs 100  p50     0.444 ms  p99     0.689 ms
+encrypt 1 KiB                                runs 100  p50     0.103 ms  p99     0.170 ms
+P13 create+add+encrypt (target p99 50 ms)    runs 100  p50     0.725 ms  p99     1.091 ms
+P13 process 1 KiB (target p99 5 ms)          runs 100  p50     0.063 ms  p99     0.091 ms
+process a commit, 2 member group             runs  40  p50     0.214 ms  p99     0.305 ms
+process a commit, 50 member group            runs  40  p50     0.407 ms  p99     0.830 ms

@@ -1,0 +1,22 @@
+# The tree scorer spike (DESIGN 4.8.5). Outside the workspace:
+# `cargo build --release --target-dir <dir>` from this folder. Synthetic data only.
+[package]
+name = "tree-scorer"
+version = "0.0.0"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+
+[features]
+# The lightgbm3 binding of the LightGBM C library. Off by default so that the evaluator of our own
+# builds and measures where the binding does not build.
+binding = ["dep:lightgbm3"]
+
+[dependencies]
+lightgbm3 = { version = "=1.0.11", optional = true }
+
+[profile.release]
+lto = "thin"
+codegen-units = 16
+
+[workspace]

@@ -1,0 +1,74 @@
+# TYPE sn_disk_free_bytes gauge
+sn_disk_free_bytes{path="/srv/media"} 123456789
+# TYPE sn_escape_total counter
+sn_escape_total{v="a\"b\\c\nd"} 1
+# TYPE sn_http_request_duration_us histogram
+sn_http_request_duration_us_bucket{route="/a",le="1"} 0
+sn_http_request_duration_us_bucket{route="/a",le="2"} 1
+sn_http_request_duration_us_bucket{route="/a",le="4"} 1
+sn_http_request_duration_us_bucket{route="/a",le="8"} 1
+sn_http_request_duration_us_bucket{route="/a",le="16"} 1
+sn_http_request_duration_us_bucket{route="/a",le="32"} 1
+sn_http_request_duration_us_bucket{route="/a",le="64"} 1
+sn_http_request_duration_us_bucket{route="/a",le="128"} 1
+sn_http_request_duration_us_bucket{route="/a",le="256"} 1
+sn_http_request_duration_us_bucket{route="/a",le="512"} 1
+sn_http_request_duration_us_bucket{route="/a",le="1024"} 1
+sn_http_request_duration_us_bucket{route="/a",le="2048"} 1
+sn_http_request_duration_us_bucket{route="/a",le="4096"} 1
+sn_http_request_duration_us_bucket{route="/a",le="8192"} 1
+sn_http_request_duration_us_bucket{route="/a",le="16384"} 1
+sn_http_request_duration_us_bucket{route="/a",le="32768"} 1
+sn_http_request_duration_us_bucket{route="/a",le="65536"} 1
+sn_http_request_duration_us_bucket{route="/a",le="131072"} 1
+sn_http_request_duration_us_bucket{route="/a",le="262144"} 1
+sn_http_request_duration_us_bucket{route="/a",le="524288"} 1
+sn_http_request_duration_us_bucket{route="/a",le="1048576"} 1
+sn_http_request_duration_us_bucket{route="/a",le="2097152"} 1
+sn_http_request_duration_us_bucket{route="/a",le="4194304"} 1
+sn_http_request_duration_us_bucket{route="/a",le="8388608"} 1
+sn_http_request_duration_us_bucket{route="/a",le="16777216"} 1
+sn_http_request_duration_us_bucket{route="/a",le="33554432"} 1
+sn_http_request_duration_us_bucket{route="/a",le="67108864"} 1
+sn_http_request_duration_us_bucket{route="/a",le="+Inf"} 1
+sn_http_request_duration_us_sum{route="/a"} 2
+sn_http_request_duration_us_count{route="/a"} 1
+sn_http_request_duration_us_bucket{route="/feed",le="1"} 2
+sn_http_request_duration_us_bucket{route="/feed",le="2"} 2
+sn_http_request_duration_us_bucket{route="/feed",le="4"} 3
+sn_http_request_duration_us_bucket{route="/feed",le="8"} 3
+sn_http_request_duration_us_bucket{route="/feed",le="16"} 3
+sn_http_request_duration_us_bucket{route="/feed",le="32"} 3
+sn_http_request_duration_us_bucket{route="/feed",le="64"} 3
+sn_http_request_duration_us_bucket{route="/feed",le="128"} 3
+sn_http_request_duration_us_bucket{route="/feed",le="256"} 3
+sn_http_request_duration_us_bucket{route="/feed",le="512"} 3
+sn_http_request_duration_us_bucket{route="/feed",le="1024"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="2048"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="4096"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="8192"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="16384"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="32768"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="65536"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="131072"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="262144"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="524288"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="1048576"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="2097152"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="4194304"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="8388608"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="16777216"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="33554432"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="67108864"} 4
+sn_http_request_duration_us_bucket{route="/feed",le="+Inf"} 5
+sn_http_request_duration_us_sum{route="/feed"} 70001004
+sn_http_request_duration_us_count{route="/feed"} 5
+# TYPE sn_http_requests_total counter
+sn_http_requests_total{route="/feed",status="200"} 42
+sn_http_requests_total{route="/feed",status="500"} 1
+# TYPE sn_jobs_dead_total counter
+sn_jobs_dead_total 0
+# TYPE sn_metrics_conflicts_total counter
+sn_metrics_conflicts_total 0
+# TYPE sn_ws_connections gauge
+sn_ws_connections 12

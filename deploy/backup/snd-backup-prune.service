@@ -1,0 +1,15 @@
+# Retention of the encrypted PostgreSQL backups: 30 days, WAL one day longer (DESIGN 6.3).
+[Unit]
+Description=snd off site retention of base backups and WAL
+
+[Service]
+Type=oneshot
+User=postgres
+Group=postgres
+ExecStart=/usr/local/lib/snd/backup/snd-backup-prune
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictSUIDSGID=true

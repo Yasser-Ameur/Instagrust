@@ -1,0 +1,24 @@
+# The named fallback of ADR-12, measured with the same calls as sn-mls's P13 run. Outside the
+# workspace: `cargo build --release --target-dir target`.
+[package]
+name = "mls-rs-compare"
+version = "0.0.0"
+license = "AGPL-3.0-only"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+mls-rs = { version = "=0.58.0", default-features = false, features = ["std", "rfc_compliant", "private_message"] }
+mls-rs-crypto-rustcrypto = { version = "=0.24.0", features = ["browser"] }
+wasm-bindgen = "=0.2.130"
+web-time = "1.1.0"
+
+# The same release settings as the workspace, so the sizes compare.
+[profile.release]
+lto = "thin"
+codegen-units = 16
+
+[workspace]

@@ -1,0 +1,27 @@
+[package]
+name = "sn-eval"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The feature export streams its rows.
+futures-util = { workspace = true }
+# metrics.json, read back by `sn-eval gate`; already in the lock through every server crate.
+serde_json = { workspace = true }
+# SHA-256 of each dataset file, so a later run can tell it read the same bytes.
+sha2 = { workspace = true }
+# The feature export reads the event log; it only ever opens a read only transaction.
+sqlx = { workspace = true }
+# One current thread runtime for the export command.
+tokio = { workspace = true, features = ["rt"] }
+
+[dev-dependencies]
+sn-core = { path = "../sn-core" }
+sn-db = { path = "../sn-db" }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Stand-in for psql, for deploy/tests only: answers by the text of the -c query.
+# FAKE_LOG, when set, receives every query. FAKE_PSQL_STUCK=1 keeps pg_is_in_recovery true.
+query=""
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        -c | -Atc | -Ac) query=$2; shift ;;
+    esac
+    shift
+done
+[ -n "${FAKE_LOG:-}" ] && printf 'psql: %s\n' "$query" >> "$FAKE_LOG"
+case $query in
+    *pg_is_in_recovery*) if [ "${FAKE_PSQL_STUCK:-0}" = 1 ]; then echo t; else echo f; fi ;;
+    *pg_walfile_name*) echo "${FAKE_PSQL_STARTSEG-000000010000000000000010}" ;;
+    *pg_last_wal_replay_lsn*) echo "${FAKE_PSQL_LSN:-0/5000028}" ;;
+    *) echo 1 ;;
+esac

@@ -1,0 +1,35 @@
+[package]
+name = "sn-graph"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+moka = { workspace = true, features = ["sync"] }
+roaring = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sn-accounts = { path = "../sn-accounts" }
+sn-core = { path = "../sn-core" }
+sn-db = { path = "../sn-db" }
+sn-jobs = { path = "../sn-jobs" }
+sqlx = { workspace = true }
+time = { workspace = true, features = ["formatting"] }
+# The single flight lock of the popular user ranking.
+tokio = { workspace = true, features = ["sync"] }
+tracing = { workspace = true }
+# Percent decoding of the search query string; already in the server's tree through webauthn-rs.
+url = { workspace = true }
+
+[dev-dependencies]
+axum = { workspace = true, features = ["tokio", "http1"] }
+http-body-util = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time", "sync", "net", "io-util"] }
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

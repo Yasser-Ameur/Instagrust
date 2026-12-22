@@ -1,0 +1,146 @@
+# Prometheus alerting rules for snd. The first group is the alert list of DESIGN 4.14, one rule
+# for each entry and in its order; the second is two additions for the backups of DESIGN 6.3,
+# which section 4.14 does not list. Thresholds are the spec's; where the spec leaves a name or a
+# label to the operator, a comment marks it PLACEHOLDER.
+#
+# Scrape snd at 127.0.0.1:9091/metrics (job "snd"), node_exporter with the systemd collector
+# (job "node"), postgres_exporter (job "postgres") and probe /api/v1/readyz through
+# blackbox_exporter (job "snd-readyz"). The runbook's "Alerts" section says what each rule means.
+#
+# NOT RUN: no Prometheus, promtool or Alertmanager was available when this file was written, so
+# the expressions are unproven against live series. The first deploy checks them with
+# `promtool check rules deploy/alerts/snd.rules.yml` and by firing each one (runbook).
+groups:
+  - name: snd
+    rules:
+      # DESIGN 4.14: /readyz failing for 2 minutes.
+      - alert: SndNotReady
+        expr: probe_success{job="snd-readyz"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: "/api/v1/readyz has failed for 2 minutes"
+
+      # DESIGN 4.14: a jobs_dead_total increase. The counter of a kind is registered the first time
+      # a job of that kind dies (crates/sn-jobs, `count`), so its first sample is already 1 and
+      # increase() over any window sees no step: the first dead job of a kind would never alert.
+      # The second clause covers it: a series that exists now with a value above 0 and did not
+      # exist 10 minutes ago. After that window the series is old and increase() takes over.
+      # `max by (kind)` keeps one alert per kind when both clauses hold.
+      - alert: SndJobDead
+        expr: |
+          max by (kind) (increase(sn_jobs_dead_total[10m])) > 0
+          or
+          max by (kind) (sn_jobs_dead_total > 0 unless sn_jobs_dead_total offset 10m)
+        labels: {severity: ticket}
+        annotations:
+          summary: "a job of kind {{ $labels.kind }} ran out of retries"
+
+      # DESIGN 4.14: a jobs_dead_hook_failures_total increase; lazily registered per kind like the
+      # counter above, so it has the same second clause.
+      - alert: SndJobDeadHookFailed
+        expr: |
+          max by (kind) (increase(sn_jobs_dead_hook_failures_total[10m])) > 0
+          or
+          max by (kind) (sn_jobs_dead_hook_failures_total > 0 unless sn_jobs_dead_hook_failures_total offset 10m)
+        labels: {severity: ticket}
+        annotations:
+          summary: "the dead hook of a {{ $labels.kind }} job failed"
+
+      # DESIGN 4.14, THREAT-MODEL R-15: the pending set of the failed login burst alert was full.
+      - alert: SndAuthBurstDropped
+        expr: increase(sn_auth_burst_dropped_total[10m]) > 0
+        labels: {severity: ticket}
+        annotations:
+          summary: "failed login burst checks were dropped because the pending set was full"
+
+      # DESIGN 4.14: sn_audit_chain_broken = 1.
+      - alert: SndAuditChainBroken
+        expr: sn_audit_chain_broken == 1
+        labels: {severity: page}
+        annotations:
+          summary: "the audit log chain does not verify"
+
+      # DESIGN 4.14: sn_audit_chain_broken = -1 for more than 25 hours (audit.verify runs daily).
+      - alert: SndAuditChainUnverified
+        expr: sn_audit_chain_broken == -1
+        for: 25h
+        labels: {severity: ticket}
+        annotations:
+          summary: "the audit log has not been verified for 25 hours"
+
+      # DESIGN 4.14: an urgent_reports_total increase pages the on-call human.
+      - alert: SndUrgentReport
+        expr: increase(sn_urgent_reports_total[10m]) > 0
+        labels: {severity: page}
+        annotations:
+          summary: "an urgent report was filed"
+
+      # DESIGN 4.14: media_sandbox_weak = 1 in production.
+      - alert: SndSandboxWeak
+        expr: sn_media_sandbox_weak == 1
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "the decoder sandbox is below Full, so media is refused"
+
+      # DESIGN 4.14: disk free below 15 percent. node_exporter reports the size, which snd's own
+      # sn_disk_free_bytes lacks. PLACEHOLDER: set the mountpoint to the filesystem of /var/lib/snd.
+      - alert: SndDiskLow
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.15
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "less than 15 percent of the disk holding /var/lib/snd is free"
+
+      # DESIGN 4.14: process_resident_bytes above 2 GiB for 15 minutes (2 * 1024^3 bytes).
+      - alert: SndResidentHigh
+        expr: sn_process_resident_bytes > 2147483648
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "snd's resident set has been above 2 GiB for 15 minutes"
+
+      # DESIGN 4.14: peak egress above 600 Mbit/s for 15 minutes, the CDN trigger of DESIGN 3.8.
+      # PLACEHOLDER: the device filter names the public network interface.
+      - alert: SndEgressHigh
+        expr: sum(rate(node_network_transmit_bytes_total{device!~"lo|veth.*|docker.*"}[5m])) * 8 > 600e6
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "egress has been above 600 Mbit/s for 15 minutes: time to put a CDN in front of the media host"
+
+      # DESIGN 4.14: p99 of the home feed above the PERFORMANCE.md target for 15 minutes. The target
+      # is P1's 25 ms for ranked (15 ms for chronological, which the metric cannot tell apart); the
+      # histogram is in microseconds with power of two buckets, so the quantile is interpolated.
+      - alert: SndHomeFeedSlow
+        expr: histogram_quantile(0.99, sum by (le) (rate(sn_http_request_duration_us_bucket{route=~".*/feed/home"}[5m]))) > 25000
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: "the home feed p99 has been above its PERFORMANCE.md target for 15 minutes"
+
+      # DESIGN 4.14: ws_session_check_failures_total rising for 5 minutes.
+      - alert: SndWsSessionCheckFailing
+        expr: increase(sn_ws_session_check_failures_total[5m]) > 0
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "WebSocket session checks are failing, so open sockets are unconfirmed"
+
+  - name: snd-backups
+    rules:
+      # Not in DESIGN 4.14: a backup unit of DESIGN 6.3 failed (needs the node_exporter systemd collector).
+      - alert: SndBackupUnitFailed
+        expr: node_systemd_unit_state{name=~"snd-(basebackup|blobs-backup|backup-prune)[.]service", state="failed"} == 1
+        labels: {severity: page}
+        annotations:
+          summary: "{{ $labels.name }} failed, so the off site backup is going stale"
+
+      # Not in DESIGN 4.14: PostgreSQL could not archive a WAL segment (needs postgres_exporter),
+      # so pg_wal grows and the 60 second recovery point of DESIGN 6.3 no longer holds.
+      - alert: SndWalArchiveFailing
+        expr: increase(pg_stat_archiver_failed_count[15m]) > 0
+        labels: {severity: page}
+        annotations:
+          summary: "archive_command is failing, so WAL piles up on the disk"

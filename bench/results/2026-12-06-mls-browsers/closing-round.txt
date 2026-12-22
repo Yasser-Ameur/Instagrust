@@ -1,0 +1,19 @@
+native (release):
+P13 create+add+encrypt (target p99 50 ms)    runs 100  p50     0.694 ms  p99     1.135 ms
+P13 process 1 KiB (target p99 5 ms)          runs 100  p50     0.068 ms  p99     0.098 ms
+stream encrypt 10 MiB                        runs   5  p50     6.284 ms  p99     7.079 ms
+chunked stream 1024 MiB: peak grew by 440 KiB
+browser: chromium 151.0.7922.34
+P13 in Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36
+P13 create+add+encrypt (target p99 50 ms)    runs 100  p50     1.410 ms  p99     3.115 ms
+P13 process 1 KiB (target p99 5 ms)          runs 100  p50     0.160 ms  p99     0.250 ms
+stream encrypt 10 MiB                        runs   5  p50   101.575 ms  p99   109.165 ms
+stream 100 MiB chunked (seal and open): 2217 ms, wasm memory 25.8 -> 25.8 MiB
+stream 100 MiB whole buffers (seal and open): 2224 ms, wasm memory 25.8 -> 225.9 MiB
+browser: firefox 161.0.1
+P13 in Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0
+P13 create+add+encrypt (target p99 50 ms)    runs 100  p50     1.660 ms  p99     2.120 ms
+P13 process 1 KiB (target p99 5 ms)          runs 100  p50     0.180 ms  p99     0.540 ms
+stream encrypt 10 MiB                        runs   5  p50    99.180 ms  p99   127.620 ms
+stream 100 MiB chunked (seal and open): 2444 ms, wasm memory 25.8 -> 25.8 MiB
+stream 100 MiB whole buffers (seal and open): 2510 ms, wasm memory 25.8 -> 225.9 MiB

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Stand-in for age, for deploy/tests only: a header line, then the input unchanged. Proves control
+# flow (an unreadable recipients or identity file fails), never encryption.
+#   age -R <recipients> [-o <out>]      encrypt stdin
+#   age -d -i <identity>                decrypt stdin to stdout
+set -u
+header="STAND-IN-AGE-V1"
+mode=enc recipients="" identity="" out=""
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        -d) mode=dec ;;
+        -R) recipients=$2; shift ;;
+        -i) identity=$2; shift ;;
+        -o) out=$2; shift ;;
+    esac
+    shift
+done
+if [ "$mode" = enc ]; then
+    [ -r "$recipients" ] || { echo "age: failed to read recipients file $recipients" >&2; exit 1; }
+    if [ -n "$out" ]; then
+        { echo "$header"; cat; } > "$out"
+    else
+        echo "$header"
+        cat
+    fi
+else
+    [ -r "$identity" ] || { echo "age: failed to open identity file $identity" >&2; exit 1; }
+    IFS= read -r first || exit 1
+    [ "$first" = "$header" ] || { echo "age: not an age file" >&2; exit 1; }
+    cat
+fi

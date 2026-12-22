@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# The restore drill of DESIGN 6.3, for the PostgreSQL half: restores the newest off site base
+# backup and replays the archived WAL into a scratch cluster on a restore machine, proves WAL was
+# replayed, then times it.
+#
+#   SND_AGE_IDENTITY=/var/lib/postgresql/snd-restore/age-key.txt snd-restore-drill <empty scratch dir> [port]
+#
+# Run it as the postgres user on a machine that is NOT the production server (the private key
+# must never be on the production server), with /etc/snd-backup/env and rclone.conf copied there.
+# The key file is readable by the postgres user only (the runbook says where and how).
+#
+# A Debian base backup carries no postgresql.conf, pg_hba.conf or pg_ident.conf (Debian keeps them
+# in /etc/postgresql/18/main), so the script writes a minimal set into the scratch data directory:
+# a socket in the scratch dir only, no network, archiving off, so the cluster can never write into
+# the production archive. hot_standby is off: the drill needs the cluster only after recovery has
+# promoted it, and an unmatched max_connections cannot stop recovery that way.
+#
+# It fails, and so does not count as a restored cluster, when recovery does not finish within
+# SND_DRILL_WAIT_SECONDS (default 14400, the 4 hour target of DESIGN 6.3), when the server dies, or
+# when the last replayed WAL position is before the newest segment in the archive (recovery ended
+# early). The blob half is `restic restore` (the runbook).
+set -euo pipefail
+
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+    echo "usage: $0 <empty scratch dir> [port]" >&2
+    exit 2
+fi
+scratch=$1
+port=${2:-5499}
+here=$(cd "$(dirname "$0")" && pwd)
+
+. "${SND_BACKUP_ENV:-/etc/snd-backup/env}"
+: "${SND_OFFSITE:?}" "${RCLONE_CONFIG:?}" "${PG_BIN:?}" "${SND_AGE_IDENTITY:?set it to the file holding the age private key}"
+export RCLONE_CONFIG SND_AGE_IDENTITY
+db=${SND_DB:-snd}
+wait_seconds=${SND_DRILL_WAIT_SECONDS:-14400}
+
+if [ ! -r "$SND_AGE_IDENTITY" ]; then
+    echo "cannot read the age private key $SND_AGE_IDENTITY" >&2
+    exit 1
+fi
+if [ -n "$(ls -A "$scratch" 2>/dev/null)" ]; then
+    echo "$scratch is not empty" >&2
+    exit 2
+fi
+started=$(date +%s)
+data="$scratch/data"
+mkdir -p "$data"
+chmod 700 "$data"
+
+base=$(rclone lsf "$SND_OFFSITE/base" --include '*.ok' | sort | tail -n 1 | sed 's/\.ok$//')
+if [ -z "$base" ]; then
+    echo "no completed base backup off site" >&2
+    exit 1
+fi
+echo "restoring base backup $base"
+rclone cat "$SND_OFFSITE/base/$base.tar.gz.age" | age -d -i "$SND_AGE_IDENTITY" | gunzip | tar -x -C "$data"
+
+cat > "$data/postgresql.conf" <<EOF
+# Written by snd-restore-drill: a Debian base backup holds no configuration files.
+listen_addresses = ''
+unix_socket_directories = '$scratch'
+port = $port
+archive_mode = off
+hot_standby = off
+EOF
+printf 'local all all trust\n' > "$data/pg_hba.conf"
+: > "$data/pg_ident.conf"
+
+touch "$data/recovery.signal"
+cat >> "$data/postgresql.auto.conf" <<EOF
+restore_command = '$here/snd-wal-fetch %f %p'
+recovery_target_timeline = 'latest'
+recovery_target_action = 'promote'
+EOF
+
+trap '"$PG_BIN/pg_ctl" -D "$data" -m fast stop >/dev/null 2>&1 || true' EXIT
+"$PG_BIN/pg_ctl" -D "$data" -l "$scratch/postgres.log" -w -t "$wait_seconds" start
+
+deadline=$((started + wait_seconds))
+until [ "$("$PG_BIN/psql" -X -h "$scratch" -p "$port" -U postgres -d postgres -Atc 'select pg_is_in_recovery()' 2>/dev/null || true)" = f ]; do
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+        echo "recovery did not finish within $wait_seconds s; see $scratch/postgres.log" >&2
+        exit 1
+    fi
+    if ! "$PG_BIN/pg_ctl" -D "$data" status >/dev/null 2>&1; then
+        echo "the scratch server stopped during recovery; see $scratch/postgres.log" >&2
+        exit 1
+    fi
+    sleep 2
+done
+finished=$(date +%s)
+
+psql_db() { "$PG_BIN/psql" -X -h "$scratch" -p "$port" -U postgres -d "$db" -Atc "$1"; }
+
+# Proof that WAL was replayed: after recovery pg_last_wal_replay_lsn() keeps the position of the
+# last record applied. It must reach the segment of the newest WAL object off site, else recovery
+# ended at the base backup or part way (a failed fetch is a hard error in snd-wal-fetch, so this
+# is the second line). A segment number is logid * 256 + the segment within it (16 MiB segments).
+lsn=$(psql_db 'select pg_last_wal_replay_lsn()')
+newest_archived=$(rclone lsf "$SND_OFFSITE/wal" --include '*.gz.age' | sed -n 's/^[0-9A-F]\{8\}\([0-9A-F]\{16\}\)\.gz\.age$/\1/p' | sort | tail -n 1)
+if [ -z "$lsn" ] || [ -z "$newest_archived" ]; then
+    echo "cannot prove WAL was replayed: replay position '$lsn', newest archived segment '$newest_archived'" >&2
+    exit 1
+fi
+replayed_segno=$((16#${lsn%/*} * 256 + (16#${lsn#*/} >> 24)))
+archived_segno=$((16#${newest_archived:0:8} * 256 + 16#${newest_archived:8:8}))
+if [ "$replayed_segno" -lt "$archived_segno" ]; then
+    echo "recovery ended early: replayed WAL up to $lsn (segment $replayed_segno), the archive holds segment $archived_segno" >&2
+    exit 1
+fi
+echo "replayed WAL up to $lsn (segment $replayed_segno), newest archived segment $archived_segno; last replayed commit at: $(psql_db 'select coalesce(pg_last_xact_replay_timestamp()::text, $$none$$)')"
+
+echo "migrations applied: $(psql_db 'select count(*) from _sqlx_migrations')"
+echo "newest audit row at: $(psql_db 'select coalesce(max(at)::text, $$none$$) from audit_log')"
+echo "users: $(psql_db 'select count(*) from users')"
+echo "restore drill took $((finished - started)) s (target: 14400 s)"

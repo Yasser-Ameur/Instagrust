@@ -1,0 +1,14 @@
+create client                                runs  20  p50     0.016 ms  p99     0.148 ms
+generate 100 key packages                    runs  20  p50     9.721 ms  p99    10.526 ms
+create group                                 runs 100  p50     0.071 ms  p99     0.132 ms
+add a device (commit, welcome, merge)        runs 100  p50     0.439 ms  p99     0.700 ms
+encrypt 1 KiB                                runs 100  p50     0.046 ms  p99     0.072 ms
+P13 create+add+encrypt (target p99 50 ms)    runs 100  p50     0.559 ms  p99     0.818 ms
+P13 process 1 KiB (target p99 5 ms)          runs 100  p50     0.055 ms  p99     0.076 ms
+process a commit, 2 member group             runs  40  p50     0.362 ms  p99     1.289 ms
+process a commit, 50 member group            runs  40  p50     0.788 ms  p99     1.047 ms
+stream encrypt 10 MiB                        runs   5  p50     5.265 ms  p99     5.327 ms
+max group: 512 leaves
+largest commit 55419 B, largest welcome 105307 B (caps 524288 B each)
+adding the 512th device: commit 42813 B, welcome 96221 B, add 10.993 ms, a member processes it in 5.508 ms
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.91s

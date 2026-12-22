@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Runs snd as the snd user with the variables of one env file, for `snd migrate` and every
+# `snd admin` command of the runbook:
+#
+#   snd-run /etc/snd/migrate.env migrate --config /etc/snd/config.toml
+#   snd-run /etc/snd/env admin verify-audit --config /etc/snd/config.toml
+#
+# The database URL, which holds a password, reaches snd through the environment and never through
+# an argument. Run it as root. Install as /usr/local/lib/snd/snd-run.
+set -euo pipefail
+if [ "$#" -lt 2 ]; then
+    echo "usage: $0 <env file> <snd arguments...>" >&2
+    exit 2
+fi
+envfile=$1
+shift
+set -a
+. "$envfile"
+set +a
+exec runuser -u snd -- "${SND_BIN:-/usr/local/bin/snd}" "$@"

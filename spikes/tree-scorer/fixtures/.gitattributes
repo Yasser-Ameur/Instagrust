@@ -1,0 +1,4 @@
+# The same bytes on every platform: the seed test compares the files byte for byte.
+*.txt text eol=lf
+*.tsv text eol=lf
+*.conf text eol=lf

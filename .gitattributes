@@ -1,0 +1,35 @@
+* text=auto
+# The same bytes on every platform: tests and tools read these files as text with LF endings.
+*.sh text eol=lf
+*.toml text eol=lf
+*.rs text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.mjs text eol=lf
+*.sql text eol=lf
+*.svelte text eol=lf
+*.ts text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.lock text eol=lf
+*.js text eol=lf
+*.svg text eol=lf
+*.proptest-regressions text eol=lf
+.prettierrc text eol=lf
+.prettierignore text eol=lf
+.gitignore text eol=lf
+*.py text eol=lf
+Caddyfile text eol=lf
+*.service text eol=lf
+*.conf text eol=lf
+.gitattributes text eol=lf
+*.png binary
+deploy/backup/snd-* text eol=lf
+deploy/backup/env.example text eol=lf
+deploy/tests/fake/* text eol=lf
+*.timer text eol=lf
+deploy/snd-run text eol=lf
+
+# The LightGBM fixtures of sn-rank are read as text and compared as made by the tool.
+crates/sn-rank/tests/fixtures/** text eol=lf

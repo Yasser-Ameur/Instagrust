@@ -1,0 +1,46 @@
+[package]
+name = "sn-devices"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+base64 = { workspace = true }
+# Server side verification of device certificates and rotations (DESIGN 6.6), the version and
+# the strict verification sn-mls signs and checks with.
+ed25519-dalek = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sn-accounts = { path = "../sn-accounts" }
+sn-core = { path = "../sn-core" }
+sn-db = { path = "../sn-db" }
+sn-graph = { path = "../sn-graph" }
+sn-hub = { path = "../sn-hub" }
+sn-jobs = { path = "../sn-jobs" }
+sn-media = { path = "../sn-media" }
+sn-store = { path = "../sn-store" }
+sqlx = { workspace = true }
+time = { workspace = true, features = ["formatting"] }
+# The device change hook runs on a task of its own after the commit.
+tokio = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+axum = { workspace = true, features = ["tokio", "http1"] }
+futures-util = { workspace = true, features = ["sink"] }
+http-body-util = { workspace = true }
+proptest = { workspace = true }
+sha2 = { workspace = true }
+# The native client: identities, certificates and rotations are made with the real sn-mls.
+sn-mls = { path = "../sn-mls" }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time", "sync", "io-util", "net"] }
+tokio-tungstenite = { workspace = true, features = ["handshake"] }
+tower = { workspace = true, features = ["util"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[lints]
+workspace = true

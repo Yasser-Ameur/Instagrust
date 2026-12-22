@@ -1,0 +1,53 @@
+[package]
+name = "sn-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "snd"
+path = "src/main.rs"
+
+[dependencies]
+axum = { workspace = true, features = ["tokio"] }
+# The connection loop of `serve`: hyper's HTTP/1 server with a header read timeout, which needs
+# hyper-util's Tokio timer and I/O adapter; both are in the tree through axum already.
+hyper = { workspace = true, features = ["server", "http1"] }
+hyper-util = { workspace = true, features = ["tokio", "server", "http1", "server-graceful"] }
+serde_json = { workspace = true }
+sn-accounts = { path = "../sn-accounts" }
+sn-api = { path = "../sn-api" }
+sn-core = { path = "../sn-core" }
+sn-db = { path = "../sn-db" }
+sn-media = { path = "../sn-media" }
+# The name of the accept file of the audit anchor, for `snd admin accept-audit-log`.
+sn-safety = { path = "../sn-safety" }
+sqlx = { workspace = true }
+time = { workspace = true, features = ["formatting"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time", "signal", "sync"] }
+tower = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+base64 = { workspace = true }
+# An endless body for the write stall test; already in the tree through axum.
+futures-util = { workspace = true }
+http-body-util = { workspace = true }
+sn-graph = { path = "../sn-graph" }
+# The slice tests read the anchor file name and play the client of the device routes.
+sn-mls = { path = "../sn-mls" }
+# The pause point of a post creation that the settle race holds; only tests enable it.
+sn-social = { path = "../sn-social", features = ["test-seams"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time", "io-util", "net"] }
+tower = { workspace = true, features = ["util"] }
+# The WebSocket client of the chat frame tests; already in the tree through sn-hub.
+tokio-tungstenite = { workspace = true, features = ["handshake"] }
+
+[lints]
+workspace = true

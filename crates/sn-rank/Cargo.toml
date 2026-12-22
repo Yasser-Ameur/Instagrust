@@ -1,0 +1,27 @@
+[package]
+name = "sn-rank"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The graph index. Off for the server build: 33 packages come with it and the budget of
+# DESIGN 6.6 has no room, so the server scans exactly (DECISIONS Revision 82). On by default so
+# that this crate's own gates still run its tests.
+default = ["hnsw"]
+hnsw = ["dep:hnsw_rs"]
+
+[dependencies]
+# Retrieval of the nearest items of a viewer's vector (DESIGN 4.8.5, ADR-20).
+hnsw_rs = { workspace = true, optional = true }
+sn-core = { path = "../sn-core" }
+# The `[rank.value_model]` table of the configuration file, read without serde.
+toml = { workspace = true, features = ["std", "parse"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

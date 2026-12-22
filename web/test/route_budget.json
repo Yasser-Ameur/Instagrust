@@ -1,0 +1,194 @@
+{
+	"/(app)": {
+		"js": 44,
+		"css": 13
+	},
+	"/(app)/chat": {
+		"js": 41,
+		"css": 9
+	},
+	"/(app)/chat/new": {
+		"js": 41,
+		"css": 10
+	},
+	"/(app)/chat/new/group": {
+		"js": 45,
+		"css": 11
+	},
+	"/(app)/chat/[id]": {
+		"js": 44,
+		"css": 9
+	},
+	"/(app)/chat/[id]/members": {
+		"js": 46,
+		"css": 12
+	},
+	"/(app)/instants": {
+		"js": 31,
+		"css": 6
+	},
+	"/(app)/instants/archive": {
+		"js": 31,
+		"css": 6
+	},
+	"/(app)/instants/archive/[id]": {
+		"js": 35,
+		"css": 8
+	},
+	"/(app)/instants/send": {
+		"js": 37,
+		"css": 7
+	},
+	"/(app)/instants/[id]": {
+		"js": 34,
+		"css": 8
+	},
+	"/legal/[page]": {
+		"js": 24,
+		"css": 4
+	},
+	"/(app)/link-device": {
+		"js": 49,
+		"css": 10
+	},
+	"/(auth)/login": {
+		"js": 29,
+		"css": 4
+	},
+	"/(auth)/logout": {
+		"js": 22,
+		"css": 3
+	},
+	"/(app)/mod": {
+		"js": 29,
+		"css": 5
+	},
+	"/(app)/mod/audit": {
+		"js": 29,
+		"css": 6
+	},
+	"/(app)/mod/report/[id]": {
+		"js": 31,
+		"css": 6
+	},
+	"/(app)/new": {
+		"js": 31,
+		"css": 6
+	},
+	"/(app)/new/capture": {
+		"js": 32,
+		"css": 6
+	},
+	"/notices/[id]": {
+		"js": 23,
+		"css": 4
+	},
+	"/(app)/notifications": {
+		"js": 36,
+		"css": 8
+	},
+	"/(auth)/passkey": {
+		"js": 28,
+		"css": 5
+	},
+	"/(auth)/passkey/signup": {
+		"js": 32,
+		"css": 5
+	},
+	"/pending": {
+		"js": 26,
+		"css": 4
+	},
+	"/(app)/p/[id]": {
+		"js": 41,
+		"css": 13
+	},
+	"/(auth)/recover": {
+		"js": 25,
+		"css": 4
+	},
+	"/(app)/reels": {
+		"js": 35,
+		"css": 11
+	},
+	"/report": {
+		"js": 24,
+		"css": 4
+	},
+	"/(app)/search": {
+		"js": 36,
+		"css": 8
+	},
+	"/(app)/settings/backup": {
+		"js": 49,
+		"css": 9
+	},
+	"/(app)/settings/blocks": {
+		"js": 36,
+		"css": 8
+	},
+	"/(app)/settings/delete": {
+		"js": 33,
+		"css": 6
+	},
+	"/(app)/settings/devices": {
+		"js": 41,
+		"css": 10
+	},
+	"/(app)/settings/export": {
+		"js": 29,
+		"css": 5
+	},
+	"/(app)/settings/identity": {
+		"js": 34,
+		"css": 7
+	},
+	"/(app)/settings/instants": {
+		"js": 30,
+		"css": 8
+	},
+	"/(app)/settings/mutes": {
+		"js": 36,
+		"css": 8
+	},
+	"/(app)/settings/privacy": {
+		"js": 33,
+		"css": 9
+	},
+	"/(app)/settings/profile": {
+		"js": 36,
+		"css": 10
+	},
+	"/(app)/settings/security": {
+		"js": 29,
+		"css": 6
+	},
+	"/(app)/settings/statements": {
+		"js": 29,
+		"css": 7
+	},
+	"/(auth)/signup": {
+		"js": 29,
+		"css": 4
+	},
+	"/(app)/stories": {
+		"js": 28,
+		"css": 5
+	},
+	"/(app)/stories/[id]": {
+		"js": 32,
+		"css": 7
+	},
+	"/(app)/u/[username]": {
+		"js": 39,
+		"css": 10
+	},
+	"/(app)/u/[username]/followers": {
+		"js": 36,
+		"css": 9
+	},
+	"/(app)/u/[username]/following": {
+		"js": 36,
+		"css": 9
+	}
+}

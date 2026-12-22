@@ -1,0 +1,51 @@
+[package]
+name = "sn-media"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+base64 = { workspace = true }
+fast_image_resize = { workspace = true }
+futures-util = { workspace = true }
+getrandom = { workspace = true }
+image = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sn-accounts = { path = "../sn-accounts" }
+sn-core = { path = "../sn-core" }
+sn-db = { path = "../sn-db" }
+sn-jobs = { path = "../sn-jobs" }
+sn-store = { path = "../sn-store" }
+sqlx = { workspace = true }
+thumbhash = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true, features = ["rt", "process", "io-util", "time", "macros", "sync", "fs"] }
+tracing = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = { workspace = true }
+libc = { workspace = true }
+# `fs` gives the safe statvfs behind the free space check of POST /uploads (DESIGN 4.9.1); `std`
+# gives Path arguments and Errno into io::Error, which that code uses.
+rustix = { workspace = true, features = ["fs", "std"] }
+seccompiler = { workspace = true }
+
+[features]
+# The clock and the pause between a completion's commit and its answer that the integration
+# tests set. Only the dev-dependency below enables it; no production build has it.
+test-seams = []
+
+[dev-dependencies]
+sn-media = { path = ".", features = ["test-seams"] }
+http-body-util = { workspace = true }
+proptest = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

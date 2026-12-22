@@ -1,0 +1,130 @@
+environment = "development"
+node_id = 1000
+cli_node_id = 2
+limits = [
+  { action = "signup", key = "ip", per_hour = 5, burst = 2 },
+  { action = "login", key = "ip", per_hour = 3600000, burst = 10000 },
+  { action = "login", key = "name", per_hour = 3600000, burst = 10000 },
+  { action = "passkey_login", key = "ip", per_hour = 3600000, burst = 10000 },
+  { action = "passkey_login", key = "user", per_hour = 3600000, burst = 10000 },
+  { action = "passkey_finish", key = "ip", per_hour = 3600000, burst = 10000 },
+  { action = "passkey_finish_ceiling", key = "ip", per_hour = 3600000, burst = 10000 },
+  { action = "recover", key = "ip", per_hour = 3600000, burst = 10000 },
+  { action = "recover", key = "name", per_hour = 3600000, burst = 10000 },
+  { action = "step_up", key = "user", per_hour = 10, burst = 5 },
+  { action = "post", key = "user", per_hour = 10, burst = 10 },
+  { action = "comment", key = "user", per_hour = 60, burst = 20 },
+  { action = "like", key = "user", per_hour = 300, burst = 60 },
+  { action = "follow", key = "user", per_hour = 100, burst = 30 },
+  { action = "follow_new_user", key = "user", per_hour = 50, burst = 15 },
+  { action = "report", key = "user", per_hour = 30, burst = 10 },
+  { action = "notice", key = "ip", per_hour = 20, burst = 5 },
+  { action = "upload", key = "user", per_hour = 60, burst = 20 },
+  { action = "chat_send", key = "user", per_hour = 1200, burst = 120 },
+  { action = "conversation_create", key = "user", per_hour = 30, burst = 10 },
+  { action = "key_package_claim", key = "user", per_hour = 120, burst = 30 },
+  { action = "key_package_claim", key = "pair", per_hour = 1, burst = 5 },
+  { action = "search", key = "user", per_hour = 600, burst = 60 },
+  { action = "feed", key = "user", per_hour = 3600000, burst = 10000 },
+  { action = "export", key = "user", per_hour = 1, burst = 1 },
+  { action = "graph_read", key = "user", per_hour = 600, burst = 120 },
+  { action = "post_delete", key = "user", per_hour = 60, burst = 20 },
+  { action = "device", key = "user", per_hour = 10, burst = 10 },
+  { action = "block", key = "user", per_hour = 200, burst = 60 },
+  { action = "note", key = "user", per_hour = 10, burst = 10 },
+]
+[http]
+listen = "127.0.0.1:8080"
+metrics_listen = "127.0.0.1:9091"
+public_origin = "https://app.example.org"
+source_url = "https://example.org/source"
+max_json_body_bytes = 65536
+body_read_timeout_ms = 10000
+max_connections = 512
+dev_serve_media = false
+[database]
+url = "postgres://snd_app@127.0.0.1:5432/snd"
+# migrate_url comes from SND_MIGRATE_DATABASE_URL, role snd_owner
+max_connections = 16
+statement_timeout_ms = 5000
+idle_in_transaction_timeout_ms = 30000
+acquire_timeout_ms = 2000
+[storage]
+root = "/var/lib/snd"
+public_media_prefix = "https://media.example.org/m/"
+[media]
+video_enabled = true
+ffmpeg = "/usr/bin/ffmpeg"
+ffprobe = "/usr/bin/ffprobe"
+max_image_bytes = 31457280
+max_video_bytes = 536870912
+max_attachment_bytes = 104857600
+max_archive_bytes = 1073741824
+max_video_duration_ms = 60000
+max_image_pixels = 50000000
+image_widths = [1080, 640, 320]
+jpeg_quality = 82
+image_workers = 4
+video_workers = 2
+worker_memory_limit_bytes = 536870912
+worker_cpu_seconds = 35
+av1_enabled = false
+quota_daily_bytes = 2147483648
+quota_total_bytes = 21474836480
+max_open_media_per_user = 10
+max_open_uploads_per_user = 20
+upload_idle_timeout_ms = 30000
+upload_idle_expiry_minutes = 60
+max_running_media_jobs_per_user = 2
+allow_weak_sandbox = false
+min_free_disk_percent = 5
+[feed]
+ranked_enabled = true
+timeline_capacity = 300
+fanout_follower_threshold = 10000
+timeline_cache_bytes = 536870912
+timeline_idle_days = 7
+counter_flush_ms = 1000
+event_flush_ms = 1000
+ranked_window_hours = 72
+reels_window_days = 7
+[chat]
+enabled = true
+max_devices_per_user = 8
+max_group_members = 64
+key_package_target = 100
+message_retention_days = 30
+max_application_bytes = 65536
+max_commit_bytes = 524288
+max_welcome_bytes = 524288
+max_adds_per_commit = 64
+message_body_limit_bytes = 2097152
+ws_push_max_bytes = 262144
+certificate_days = 14
+[auth]
+signup_mode = "open"
+rp_id = "app.example.org"
+rp_origin = "https://app.example.org"
+session_absolute_days = 90
+session_idle_days = 30
+session_rotate_hours = 24
+argon2_m_kib = 19456
+argon2_t = 2
+argon2_p = 1
+argon2_max_concurrent = 4
+argon2_queue = 16
+min_age_years = 16
+terms_version = 1
+step_up_window_minutes = 10
+identity_reset_session_hours = 24
+signup_resume_minutes = 10
+[safety]
+deletion_grace_days = 30
+export_ttl_days = 7
+audit_retention_days = 1095
+report_retention_days = 1095
+notification_retention_days = 180
+evidence_hold_days = 90
+[log]
+level = "info"
+json = true

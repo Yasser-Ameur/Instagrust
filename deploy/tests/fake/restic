@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stand-in for restic, for deploy/tests only: logs its arguments to FAKE_LOG.
+[ -n "${FAKE_LOG:-}" ] && printf 'restic %s\n' "$*" >> "$FAKE_LOG"
+exit 0

@@ -1,0 +1,55 @@
+[package]
+name = "sn-feed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+# Timelines, big author lists, the feed side follower bitmaps and the ranked snapshots, each
+# bounded and timed.
+moka = { workspace = true, features = ["sync"] }
+roaring = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sn-accounts = { path = "../sn-accounts" }
+sn-core = { path = "../sn-core" }
+sn-db = { path = "../sn-db" }
+sn-events = { path = "../sn-events" }
+sn-graph = { path = "../sn-graph" }
+# Stage 2 ranking, without its graph index: the server scans exactly (DECISIONS Revision 82).
+sn-rank = { path = "../sn-rank", default-features = false }
+sn-social = { path = "../sn-social" }
+sqlx = { workspace = true }
+time = { workspace = true, features = ["formatting"] }
+# The listener task, the single flight of builds and of the popular list.
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tracing = { workspace = true }
+# Percent decoding of the query string; already in the server's tree through webauthn-rs.
+url = { workspace = true }
+
+[features]
+# `Feed::home_sql_pull`, the SQL pull baseline B-P1a of PERFORMANCE P1. The integration tests
+# enable it through the dev-dependency below; `snd` built for the bench enables it too.
+bench = []
+
+[dev-dependencies]
+sn-feed = { path = ".", features = ["bench"] }
+sn-events = { path = "../sn-events", features = ["test-seams"] }
+sn-jobs = { path = "../sn-jobs" }
+axum = { workspace = true, features = ["tokio"] }
+http-body-util = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time", "sync"] }
+tower = { workspace = true, features = ["util"] }
+# Reads the one warning a stale model leaves.
+tracing-subscriber = { workspace = true, features = ["fmt"] }
+
+[[bench]]
+name = "fanout"
+harness = false
+
+[lints]
+workspace = true

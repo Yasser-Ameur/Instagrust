@@ -1,0 +1,108 @@
+# Final Caddyfile of DESIGN 4.6, literal apart from the two names. Install as /etc/caddy/Caddyfile
+# after replacing media.example.org and app.example.org by the real names (the runbook says how).
+# The caddy user must be able to read /var/lib/snd/blobs (group snd, the runbook) and /srv/snd/web.
+# Caddy's own log (start, stop and errors) goes to a file that rolls out after 28 days, which with the
+# daily new file stays inside the 30 days the privacy notice promises for logs that can name a user. An error line can carry the visitor's
+# internet address, so this is the setting to keep. There is no per request log below, on purpose:
+# it would write every visitor's internet address. The folder must exist and belong to the caddy user.
+{
+    log {
+        output file /var/log/caddy/caddy.log {
+            roll_keep_for 672h
+            # Caddy deletes old files only when it starts a new one, so it starts one every day.
+            roll_interval 24h
+        }
+    }
+}
+# The media host (DESIGN 4.6): immutable blobs, cross origin readable by the app origin only, no cookie.
+media.example.org {
+    # Both hosts: two years of HSTS for the whole domain, without preload (the runbook says when an
+    # operator may add it and what that commits them to), and no Referer. Media is never `encode`d: it is already
+    # compressed or ciphertext and is served by byte ranges (DESIGN 4.6).
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains"
+        Referrer-Policy "no-referrer"
+    }
+    # The preflight of a Range request from the app origin (DESIGN 4.6).
+    @preflight method OPTIONS
+    handle @preflight {
+        header Access-Control-Allow-Origin "https://app.example.org"
+        header Access-Control-Allow-Methods "GET, HEAD"
+        header Access-Control-Allow-Headers "Range"
+        header Access-Control-Max-Age "86400"
+        respond 204
+    }
+    # An export archive is the one blob the server answers: its link works until the export's
+    # expires_at and not an hour past it, and only the database knows that (DESIGN 4.4.3). The
+    # server sends its own media headers; a missing or expired archive is its 404. The matcher is
+    # exactly the layout of the blob store, two levels of two hex digits and then 64, and nothing
+    # else on this host reaches the server. The expression is case sensitive and matches the
+    # decoded path, so no other spelling of a .tar name is handed over.
+    @export path_regexp ^/m/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{64}\.tar$
+    handle @export {
+        reverse_proxy 127.0.0.1:8080
+    }
+    # Blobs by their content name, a year of caching (DESIGN 4.6, 4.9).
+    handle_path /m/* {
+        root * /var/lib/snd/blobs
+        header {
+            Access-Control-Allow-Origin "https://app.example.org"
+            Access-Control-Expose-Headers "Content-Range, Content-Length, Accept-Ranges"
+            Cross-Origin-Resource-Policy "cross-origin"
+            X-Content-Type-Options "nosniff"
+            -Set-Cookie
+        }
+        header Cache-Control "public, max-age=31536000, immutable"
+        # A ciphertext blob downloads, it never renders (THREAT-MODEL media_origin_headers). An
+        # export archive is answered above, by the server, so the file server never serves a path
+        # that names a .tar, in any case or encoding (the pattern ignores case and sees the decoded
+        # path): an archive file is never public by a name the matcher above did not accept.
+        @tar path_regexp (?i)\.tar$
+        respond @tar 404
+        @attachment path *.bin
+        header @attachment Content-Disposition "attachment"
+        # The photo of an Instant has no address: its blobs end in .priv and are the server's alone.
+        # The answer is the empty 404 of a blob that is not there.
+        @private path *.priv
+        respond @private 404
+        file_server
+    }
+    respond 404
+}
+# The app host (DESIGN 4.6): the web build, the API proxy and the Content-Security-Policy.
+app.example.org {
+    header {
+        Strict-Transport-Security "max-age=63072000; includeSubDomains"
+        Referrer-Policy "no-referrer"
+        X-Content-Type-Options "nosniff"
+    }
+    # Caddy's own default list of compressible types (text, JSON, JavaScript, SVG, wasm); an image or
+    # a video is not re-encoded. Needs a response over 512 bytes.
+    encode zstd gzip
+    header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://media.example.org; media-src 'self' blob: https://media.example.org; connect-src 'self' https://media.example.org; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
+    # snd listens on 127.0.0.1:8080 only (THREAT-MODEL AS1).
+    handle /api/* {
+        reverse_proxy 127.0.0.1:8080
+    }
+    handle /_app/* {
+        root * /srv/snd/web
+        # The `file` matcher keeps the year of caching off a 404: a chunk missing during a deploy
+        # must not be cached by a browser or a CDN for a year (DESIGN 4.6).
+        @immutable {
+            path /_app/immutable/*
+            file
+        }
+        header @immutable Cache-Control "public, max-age=31536000, immutable"
+        header /_app/version.json Cache-Control "no-cache"
+        file_server
+    }
+    handle {
+        root * /srv/snd/web
+        header Cache-Control "no-cache"
+        # The file server takes the type from the system's table, which may lack this extension.
+        @manifest path /manifest.webmanifest
+        header @manifest Content-Type "application/manifest+json"
+        try_files {path} /index.html
+        file_server
+    }
+}

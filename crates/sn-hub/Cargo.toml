@@ -1,0 +1,40 @@
+[package]
+name = "sn-hub"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# `tokio` brings ConnectInfo. The upgrade is done here rather than by axum's `ws` extractor, so a
+# socket can read off what a closing client still sends before it is dropped (no TCP reset).
+axum = { workspace = true, features = ["tokio"] }
+# Checks that Sec-WebSocket-Key decodes to 16 bytes; in the server's tree already.
+base64 = { workspace = true }
+futures-util = { workspace = true, features = ["sink"] }
+# The upgrade itself: hyper hands over the connection, hyper-util adapts it to tokio. Both are in
+# the server's tree through axum already.
+hyper = { workspace = true, features = ["server", "http1"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+serde = { workspace = true }
+# Sec-WebSocket-Accept; the version webauthn's crypto-glue builds, so no crate is added.
+sha1 = { workspace = true }
+serde_json = { workspace = true }
+sn-accounts = { path = "../sn-accounts" }
+sn-core = { path = "../sn-core" }
+time = { workspace = true, features = ["formatting"] }
+tokio = { workspace = true, features = ["sync", "time", "macros", "rt", "io-util"] }
+# The WebSocket protocol over the upgraded connection; the version axum 0.8.9 builds. No client
+# connect and no handshake: the hub wraps a socket hyper upgraded and derives the accept key.
+tokio-tungstenite = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+# The tests open their sockets with the client handshake.
+tokio-tungstenite = { workspace = true, features = ["handshake"] }
+axum = { workspace = true, features = ["tokio", "http1"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time", "sync", "io-util", "net", "test-util"] }
+
+[lints]
+workspace = true

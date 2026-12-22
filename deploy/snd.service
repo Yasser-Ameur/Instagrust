@@ -1,0 +1,104 @@
+# snd serve as a systemd service (DESIGN 4.1, 6.4). Install as /etc/systemd/system/snd.service.
+# /etc/snd/env, readable by root only, holds one line: SND_DATABASE_URL, the URL of the login
+# role snd_app with its password, so it is in neither this file nor config.toml (DESIGN 4.13).
+#
+# Before starting a new release, run `snd migrate --config /etc/snd/config.toml` as the snd user
+# with SND_MIGRATE_DATABASE_URL, the URL of snd_owner, set in that shell only. It lives in a
+# second root only file, /etc/snd/migrate.env, which this unit never loads, so snd serve never
+# holds the owner's credentials.
+#
+# Migrations: sqlx applies a migration numbered below the newest applied one without complaint, so
+# read the numbers a release adds. A database that holds a migration this snd lacks was migrated
+# by a newer release; snd migrate says so and changes nothing. Run that release, or restore a
+# backup older than it. snd serve never migrates.
+#
+# The audit anchor: snd keeps audit_anchor.json under storage.root (/var/lib/snd), outside the
+# database, so a dump of the database does not hold it. Back that file up apart from the dumps
+# (a copy after each daily audit.verify), since restoring a database older than the anchor makes
+# the log Broken until an operator runs snd admin accept-audit-log --config /etc/snd/config.toml
+# --by <name> (DESIGN 4.3.1). Alerts (operator side): sn_audit_chain_broken = 1, and
+# sn_audit_chain_broken = -1 for more than 25 hours, on 127.0.0.1:9091/metrics.
+#
+# Resident memory alert (operator side, design choice): snd exports its resident set as
+# sn_process_resident_bytes on 127.0.0.1:9091/metrics. Alert when it stays above 2 GiB for
+# 15 minutes; the memory budget of DESIGN 3.6 puts snd's own caches near 1 GiB, so a level twice
+# that means a cache outgrew its bound or the allocator holds freed heap.
+
+[Unit]
+Description=snd, the application server
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+# No start limit: systemd's default (5 starts in 10 s) gives up for good while PostgreSQL is down for
+# 10 s, and `snd` then stays dead until a person starts it. With RestartSec=2 the loop is the
+# one DESIGN 4.2.1 describes (each start takes the lock or exits at once); the alert SndNotReady
+# pages after 2 minutes.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=snd
+Group=snd
+EnvironmentFile=/etc/snd/env
+ExecStart=/usr/local/bin/snd serve --config /etc/snd/config.toml
+WorkingDirectory=/var/lib/snd
+# snd logs to stdout, which the journal keeps. Its own journal namespace carries its own retention
+# (deploy/journald@snd.conf, 30 days, the limit the privacy notice promises for logs that can name
+# a user). Install that file as /etc/systemd/journald@snd.conf, then read the logs with
+# `journalctl --namespace=snd`.
+LogNamespace=snd
+# snd stops accepting on SIGTERM, lets requests in flight finish for up to 30 s, then stops its
+# job runner, which drains running jobs for up to 30 s and waits up to 30 s more for the ones it
+# dropped; 120 s covers all three with room.
+KillSignal=SIGTERM
+# SIGTERM goes to snd alone, not to its media workers, so the jobs in flight finish; whatever is
+# left when TimeoutStopSec ends gets SIGKILL, workers included. Untested on Linux so far.
+KillMode=mixed
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=2
+LimitNOFILE=65536
+
+# Hardening (design choices; see the runbook's "Not run, for the first deploy"). Check the result with `systemd-analyze security snd.service`.
+# snd writes only under storage.root (DESIGN 4.6); everything else is read only or hidden.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/snd
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RemoveIPC=true
+# PostgreSQL over loopback TCP (DESIGN 4.3.0), the journal and the listeners; no other family.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Group read on what snd creates, so Caddy (a member of group snd) can serve blobs/ (DESIGN 4.6).
+# blob_key.secret is created 0600 by snd itself, so the group never reads it.
+UMask=0027
+# No SystemCallFilter and no MemoryDenyWriteExecute on purpose: the decoder sandbox applies its
+# own seccomp filters and Landlock rules to its children (DESIGN 4.9.5), has never run on Linux,
+# and a second filter here could kill FFmpeg for a reason nobody would find. Add them only after
+# the Linux sandbox tests of DESIGN 4.9.5 are green and a run under this unit shows no denied call.
+#
+# Memory (DESIGN 3.6): snd's caches near 1 GiB, the rate limiter up to 172 MB, and the decoders
+# of one cgroup, 4 image workers x 512 MiB and 2 video workers x 2 GiB = 6 GiB, so about 8 GiB at
+# the worst; 16 GiB leaves room for FFmpeg's own use above the worker limit. MemoryHigh makes
+# the kernel throttle before MemoryMax kills. PostgreSQL has its own unit and its own budget.
+MemoryHigh=14G
+MemoryMax=16G
+
+[Install]
+WantedBy=multi-user.target

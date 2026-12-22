@@ -1,0 +1,44 @@
+SYNTHETIC DATA: no number here says anything about ranking quality. Times are indicative only, taken while other builds ran on the same machine.
+date: 2026-12-19; machine: x86_64 Windows, 24 logical CPUs
+busy processes at start (cargo, rustc, link, cl, lightgbm, postgres): 50
+--- run 1 candidates 100
+set=main model_trees=100 features=13
+own parity rows=10000 max_abs_diff=0e0 over_1e-6=0
+own candidates=100 page_time_us median=367.6 p99=503.0 min=254.1 max=19699.0 pages=20000
+--- run 2 candidates 100
+set=main model_trees=100 features=13
+own parity rows=10000 max_abs_diff=0e0 over_1e-6=0
+own candidates=100 page_time_us median=377.2 p99=474.2 min=261.8 max=2125.6 pages=20000
+--- run 3 candidates 100
+set=main model_trees=100 features=13
+own parity rows=10000 max_abs_diff=0e0 over_1e-6=0
+own candidates=100 page_time_us median=344.6 p99=443.9 min=216.7 max=2596.4 pages=20000
+--- run 1 candidates 300
+set=main model_trees=100 features=13
+own parity rows=10000 max_abs_diff=0e0 over_1e-6=0
+own candidates=300 page_time_us median=931.5 p99=1291.2 min=631.5 max=2894.2 pages=20000
+--- run 2 candidates 300
+set=main model_trees=100 features=13
+own parity rows=10000 max_abs_diff=0e0 over_1e-6=0
+own candidates=300 page_time_us median=1013.6 p99=2998.0 min=652.4 max=31014.8 pages=20000
+--- run 3 candidates 300
+set=main model_trees=100 features=13
+own parity rows=10000 max_abs_diff=0e0 over_1e-6=0
+own candidates=300 page_time_us median=1397.9 p99=3884.3 min=746.5 max=30664.4 pages=20000
+--- run 1 candidates 1000
+set=main model_trees=100 features=13
+own parity rows=10000 max_abs_diff=0e0 over_1e-6=0
+own candidates=1000 page_time_us median=4972.0 p99=13365.3 min=3210.9 max=90167.0 pages=20000
+--- run 2 candidates 1000
+set=main model_trees=100 features=13
+own parity rows=10000 max_abs_diff=0e0 over_1e-6=0
+own candidates=1000 page_time_us median=4983.0 p99=21861.3 min=3433.3 max=75645.9 pages=20000
+--- run 3 candidates 1000
+set=main model_trees=100 features=13
+own parity rows=10000 max_abs_diff=0e0 over_1e-6=0
+own candidates=1000 page_time_us median=5656.8 p99=23425.0 min=3733.3 max=100268.8 pages=20000
+--- nan set
+set=nan model_trees=40 features=13
+own parity rows=1000 max_abs_diff=0e0 over_1e-6=0
+own candidates=300 page_time_us median=461.1 p99=9043.8 min=283.7 max=145540.0 pages=20000
+busy processes at end: 47

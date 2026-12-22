@@ -1,0 +1,18 @@
+[package]
+name = "norm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+phantom = { path = "../phantom", optional = true }
+devonly = { path = "../devonly", optional = true }
+
+[build-dependencies]
+# A build dependency of a dependency: compiled.
+normbld = { path = "../normbld" }
+
+[features]
+# A weak feature: it enables phantom's `std` only if phantom is on, and nothing turns it on.
+std = ["phantom?/std"]
+extra = ["dep:devonly"]

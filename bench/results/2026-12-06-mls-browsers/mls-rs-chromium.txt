@@ -1,0 +1,14 @@
+browser: chromium 151.0.7922.34
+Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36
+Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36
+init (compile and instantiate): 38.2 ms
+create client                                runs  20  p50     0.100 ms  p99     2.100 ms
+generate 100 key packages                    runs  20  p50    45.700 ms  p99    86.100 ms
+create group                                 runs 100  p50     0.300 ms  p99     0.500 ms
+add a device (commit, welcome, apply)        runs 100  p50     0.800 ms  p99     1.000 ms
+encrypt 1 KiB                                runs 100  p50     0.200 ms  p99     0.300 ms
+P13 create+add+encrypt (target p99 50 ms)    runs 100  p50     1.300 ms  p99     1.500 ms
+P13 process 1 KiB (target p99 5 ms)          runs 100  p50     0.100 ms  p99     0.400 ms
+process a commit, 2 member group             runs  40  p50     0.400 ms  p99     1.000 ms
+process a commit, 50 member group            runs  40  p50     0.600 ms  p99     1.400 ms
+DONE ok

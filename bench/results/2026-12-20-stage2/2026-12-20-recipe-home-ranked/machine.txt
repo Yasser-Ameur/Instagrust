@@ -1,0 +1,24 @@
+== lscpu
+lscpu not available (program not found)
+
+== free -g
+free not available (program not found)
+
+== uname -a
+MINGW64_NT-10.0-26300 DESKTOP-0R3OFAR 3.6.10-710e5275.x86_64 2026-07-28 09:32 UTC x86_64 Msys
+
+== environment
+os=windows arch=x86_64 logical_cpus=24 PROCESSOR_IDENTIFIER=Intel64 Family 6 Model 198 Stepping 2, GenuineIntel
+
+== PostgreSQL select version()
+no --db given, so no PostgreSQL was asked
+
+== commit
+0d3c2db304bb459fb28995ce1492dd5227ecc339
+
+== configuration
+deploy/bench.toml sha256 ff96f8847d352810709ccbc88e17ed786aee0b79d54b4e4d7f438a483bb5680e
+
+== PostgreSQL settings file
+deploy/postgresql.conf.d/snd.conf sha256 de3e4dd22923be0a82e1accfb61d662cbd39f645a1c7beaa4cc79b34dfe0742f
+

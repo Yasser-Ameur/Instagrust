@@ -1,0 +1,5 @@
+# Fixtures are compared byte for byte or decoded: never convert line endings.
+*.jpg binary
+*.png binary
+*.webp binary
+*.gif binary
