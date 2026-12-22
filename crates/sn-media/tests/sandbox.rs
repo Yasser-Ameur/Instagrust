@@ -351,7 +351,11 @@ mod linux {
         assert!(out.join("poster.jpg").is_file());
 
         let job = input.parent().unwrap().parent().unwrap().to_path_buf();
-        let prepared = prepare(&spec(&job, &ffmpeg, false)).unwrap();
+        // The memory of the real transcode (video.rs): a distribution FFmpeg loads hundreds of
+        // libraries, which map more than the harness limit of `spec` allows.
+        let mut limited = spec(&job, &ffmpeg, false);
+        limited.memory_bytes = 2 << 30;
+        let prepared = prepare(&limited).unwrap();
         let output = rt.block_on(async {
             let mut cmd = command(&prepared, &ffmpeg);
             cmd.args([

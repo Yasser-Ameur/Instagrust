@@ -1,0 +1,18 @@
+# cargo-audit policy. It scans every package in Cargo.lock, including optional ones the build never
+# compiles, so it needs more entries than deny.toml (which reads only the compiled graph). Each entry
+# names why the advisory cannot reach this code; none is a way to silence a crate that is in use.
+[advisories]
+ignore = [
+    # crypto-bigint 0.5.5 is linked through elliptic-curve 0.13 (p256, p384, k256) by
+    # openmls_rust_crypto 0.6.0, whose next release is still a release candidate. The only MLS
+    # cipher suite sn-mls uses is MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519, so no NIST curve
+    # or secp256k1 arithmetic ever runs on a secret. Drop this when openmls_rust_crypto 0.7 is out.
+    "RUSTSEC-2026-0387",
+    # curve25519-dalek 4.1.3 (ed25519-dalek 2, x25519-dalek 2) is wrong only in the nightly only
+    # AVX-512 backend. The toolchain is stable (rust-toolchain.toml) and nothing sets target-cpu.
+    "RUSTSEC-2026-0620",
+    # libcrux-kem 0.0.9 is pinned by hpke-rs-libcrux, an optional dependency of hpke-rs that no
+    # feature enables, so it is in Cargo.lock and never compiled (cargo tree shows no path to it).
+    "RUSTSEC-2026-0331",
+    "RUSTSEC-2026-0330",
+]

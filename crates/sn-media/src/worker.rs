@@ -1931,6 +1931,9 @@ mod tests {
             .success();
         #[cfg(windows)]
         assert!(denied, "icacls /deny failed");
+        // An elevated Windows user or root reads the folder whatever its ACL or mode says, so
+        // there is nothing denied to scan: the check below needs a folder the caller cannot list.
+        let enforced = std::fs::read_dir(&closed).is_err();
         let scanned = scan_output(&dir, 100, &["sub"], true);
         #[cfg(unix)]
         {
@@ -1942,8 +1945,10 @@ mod tests {
             .arg(&closed)
             .args(["/remove:d", "*S-1-1-0"])
             .output();
-        let e = scanned.unwrap_err();
-        assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied, "{e}");
+        if enforced {
+            let e = scanned.unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied, "{e}");
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -3,12 +3,10 @@
 // the composer kept above the phone bar.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const root = new URL('../../routes/(app)/chat', import.meta.url).pathname.replace(
-	/^\/([A-Za-z]:)/,
-	'$1'
-);
+const root = fileURLToPath(new URL('../../routes/(app)/chat', import.meta.url));
 const files = (dir: string): string[] =>
 	readdirSync(dir).flatMap((f) => {
 		const p = join(dir, f);

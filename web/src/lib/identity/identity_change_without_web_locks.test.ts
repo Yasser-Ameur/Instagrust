@@ -100,7 +100,10 @@ describe('two tabs without Web Locks', () => {
 		expect(server.seq).toBe(4);
 		expect(await stored()).toBe(server.key);
 		expect(new Set(kits.map((k) => k.recoveryKey)).size).toBe(1);
-		for (const e of results) if (e) expect(e.kind).toBe('busy');
+		// The tab that lost is refused one of two ways, whichever step it reaches first: its record
+		// write meets the winner's record ('busy'), or the winner's change already landed when it
+		// re-reads the identity ('changed'). Both end it without a request or a second kit.
+		for (const e of results) if (e) expect(['busy', 'changed']).toContain(e.kind);
 	});
 
 	it('two rotations started together send one request and show one kit', async () => {

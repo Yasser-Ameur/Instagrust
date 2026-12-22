@@ -1822,6 +1822,17 @@ fn shutdown_past_drain_limit_releases_lease_and_folder() {
     });
 }
 
+/// True when the stand in below can run FFmpeg as its child. The full Linux sandbox gives the
+/// FFmpeg launcher no `fork`, so there the stand in could only fail, whatever the code under test
+/// does; the other platforms and a weak sandbox run it.
+fn stand_in_can_spawn(test: &str) -> bool {
+    if sn_media::sandbox::level(true) == sn_media::sandbox::SandboxLevel::Full {
+        eprintln!("SKIPPED {test}: the full sandbox forbids the stand in to start FFmpeg");
+        return false;
+    }
+    true
+}
+
 /// The test binary copied as `ffmpeg-<mode>` beside a file naming the real FFmpeg, so that it
 /// runs FFmpeg and then spoils the first rung's output (`media-worker-test`'s stand in).
 fn stand_in(mode: &str, ffmpeg: &std::path::Path) -> PathBuf {
@@ -1845,7 +1856,7 @@ async fn bad_playlist_is_corrupt_and_final() {
     let Some((ffmpeg, _)) = sn_media::video::ffmpeg_or_skip(test) else {
         return;
     };
-    if !worker_env_ready(test) {
+    if !worker_env_ready(test) || !stand_in_can_spawn(test) {
         return;
     }
     let mut cfg = media_config();
@@ -1883,7 +1894,7 @@ async fn missing_staged_output_final_after_one_retry() {
     let Some((ffmpeg, _)) = sn_media::video::ffmpeg_or_skip(test) else {
         return;
     };
-    if !worker_env_ready(test) {
+    if !worker_env_ready(test) || !stand_in_can_spawn(test) {
         return;
     }
     for mode in ["dropping-segment", "dropping-playlist"] {
@@ -1936,7 +1947,7 @@ async fn staging_write_failure_is_an_ordinary_retry() {
     let Some((ffmpeg, _)) = sn_media::video::ffmpeg_or_skip(test) else {
         return;
     };
-    if !worker_env_ready(test) {
+    if !worker_env_ready(test) || !stand_in_can_spawn(test) {
         return;
     }
     let mut cfg = media_config();

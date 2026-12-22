@@ -3,6 +3,7 @@
 // reporter nowhere.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
 import type { MediaView, PostView, UserBrief } from '#lib/api/types.ts';
@@ -143,9 +144,9 @@ describe('media', () => {
 
 describe("every file of the moderators' screens", () => {
 	const roots = [
-		new URL('./', import.meta.url).pathname.slice(1),
-		new URL('../../../lib/mod/', import.meta.url).pathname.slice(1)
-	].map(decodeURIComponent);
+		fileURLToPath(new URL('./', import.meta.url)),
+		fileURLToPath(new URL('../../../lib/mod/', import.meta.url))
+	];
 	const files = roots.flatMap((root) =>
 		(readdirSync(root, { recursive: true, encoding: 'utf8' }) as string[])
 			.map((f) => join(root, f))

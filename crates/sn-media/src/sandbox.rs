@@ -198,8 +198,10 @@ pub(crate) const ALLOW_COMMON: &[&str] = &[
     "ppoll",
     "restart_syscall",
 ];
-/// Calls of the common list that only x86_64 has (aarch64 has only `ppoll`).
-pub(crate) const ALLOW_COMMON_X86_64_ONLY: &[&str] = &["poll"];
+/// Calls of the common list that only x86_64 has: `poll` (aarch64 has only `ppoll`) and `mkdir`,
+/// which glibc and Rust's `create_dir` make on x86_64 where aarch64 makes `mkdirat`. Landlock
+/// limits where a folder can be made.
+pub(crate) const ALLOW_COMMON_X86_64_ONLY: &[&str] = &["poll", "mkdir"];
 /// Further calls for the launcher and the program it execs: the dynamic loader at start
 /// (`set_tid_address`, `set_robust_list`, `rseq`, `faccessat`), glibc threads (`clone` with
 /// `CLONE_THREAD`, `clone3` answered `ENOSYS`), FFmpeg's file and HLS output (`pwrite64`,
@@ -250,7 +252,6 @@ pub(crate) const ALLOW_LAUNCHER_X86_64_ONLY: &[&str] = &[
     "lstat",
     "dup2",
     "time",
-    "mkdir",
     "rename",
     "unlink",
 ];
@@ -2067,7 +2068,7 @@ mod tests {
                 ALLOW_LAUNCHER_X86_64_ONLY.len(),
                 KILL.len()
             ),
-            (1, 11, 23)
+            (2, 10, 23)
         );
         assert_eq!(
             (Arch::X86_64.table().len(), Arch::Aarch64.table().len()),
@@ -2134,7 +2135,7 @@ mod tests {
         }
         assert_eq!(
             allow_list(Kind::Worker, Arch::X86_64).len(),
-            ALLOW_COMMON.len() + 1
+            ALLOW_COMMON.len() + 2
         );
         assert_eq!(
             allow_list(Kind::Worker, Arch::Aarch64).len(),

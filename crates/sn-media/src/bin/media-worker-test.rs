@@ -287,10 +287,19 @@ fn mode_in_content(input: &std::path::Path) -> Option<String> {
         .map(|mode| mode.trim().to_owned())
 }
 
+/// Waits out `time` the way a confined worker can: the filter has no `clock_nanosleep`, which
+/// `thread::sleep` needs and Rust's standard library asserts on, but a timed park waits on a futex.
+fn idle(time: std::time::Duration) {
+    let end = std::time::Instant::now() + time;
+    while let Some(left) = end.checked_duration_since(std::time::Instant::now()) {
+        std::thread::park_timeout(left);
+    }
+}
+
 fn misbehave(mode: &str, req: &ImageRequest) {
     match mode {
         "hang" => loop {
-            std::thread::sleep(std::time::Duration::from_secs(1));
+            idle(std::time::Duration::from_secs(1));
         },
         "spin" => {
             let mut x: u64 = 0;
@@ -309,7 +318,7 @@ fn misbehave(mode: &str, req: &ImageRequest) {
         "unrequested" => hostile_reply("img_999.jpg".to_string(), 0),
         "unexpected-dir" => {
             let _ = std::fs::create_dir(req.out_dir.join("extra"));
-            std::thread::sleep(std::time::Duration::from_secs(30));
+            idle(std::time::Duration::from_secs(30));
         }
         "open-grow" => {
             // One file held open and growing past the 256 MiB quota, never closed.
@@ -321,7 +330,7 @@ fn misbehave(mode: &str, req: &ImageRequest) {
                     }
                 }
                 let _ = f.flush();
-                std::thread::sleep(std::time::Duration::from_secs(30));
+                idle(std::time::Duration::from_secs(30));
             }
         }
         "rename-churn" => {
@@ -355,7 +364,7 @@ fn misbehave(mode: &str, req: &ImageRequest) {
             for i in 0..1000 {
                 let _ = std::fs::write(req.out_dir.join(format!("f{i}")), b"x");
             }
-            std::thread::sleep(std::time::Duration::from_secs(5));
+            idle(std::time::Duration::from_secs(5));
         }
         _ => {}
     }

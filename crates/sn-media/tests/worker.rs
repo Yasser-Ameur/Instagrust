@@ -198,11 +198,11 @@ fn hung_child_killed_at_timeout() {
         return;
     }
     let started = Instant::now();
-    let (code, _) = runtime()
+    let (code, detail) = runtime()
         .block_on(run_image(&media_config(), &harness_request("hang")))
         .unwrap_err();
     let elapsed = started.elapsed();
-    assert_eq!(code, FailCode::Timeout);
+    assert_eq!(code, FailCode::Timeout, "{detail}");
     assert!(
         elapsed >= Duration::from_secs(30) && elapsed < Duration::from_secs(40),
         "{elapsed:?}"
@@ -262,7 +262,12 @@ fn weak_sandbox_refused_unless_allowed() {
             "nothing was spawned"
         );
     } else {
-        assert!(result.is_ok());
+        // A strict config does not run the harness (`SN_MEDIA_WORKER_BIN` is honoured with the weak
+        // sandbox allowed, or in the crate's unit tests, not here), so the job itself may fail;
+        // what a full sandbox must never do is refuse it as weak.
+        if let Err((_, detail)) = result {
+            assert!(!detail.contains("weak"), "{detail}");
+        }
     }
 }
 
