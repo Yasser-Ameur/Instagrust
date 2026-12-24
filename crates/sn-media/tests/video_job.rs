@@ -1761,7 +1761,7 @@ fn shutdown_past_drain_limit_releases_lease_and_folder() {
         .enable_all()
         .build()
         .unwrap();
-    let Some(env) = rt.block_on(video_env(
+    let Some(mut env) = rt.block_on(video_env(
         "shutdown_past_drain_limit_releases_lease_and_folder",
     )) else {
         return;
@@ -1804,6 +1804,9 @@ fn shutdown_past_drain_limit_releases_lease_and_folder() {
     drop(server);
     assert!(work_left(&env).is_empty(), "work {:?}", work_left(&env));
     rt.block_on(async {
+        // The pool may hold connections opened on `server`, which died with it.
+        let options = env.db.app.connect_options().as_ref().clone();
+        env.db.app = sqlx::PgPool::connect_with(options).await.unwrap();
         let (state, attempts, _) = video_job(&env, media).await;
         let leased: bool = sqlx::query_scalar(
             "SELECT locked_until IS NOT NULL FROM jobs WHERE kind = $1 AND dedup_key = $2",
