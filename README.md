@@ -1,20 +1,75 @@
+<div align="center">
+
+<img src="web/static/icon.svg" width="112" alt="The Instagrust mark: a white camera outline on an orange tile">
+
 # Instagrust
 
-A photo and video network you host yourself: one Rust server, PostgreSQL and a web app, with end to end encrypted chat and a home feed you can switch between Ranked and Newest first.
+**A photo and video network you host yourself, written in Rust.**<br>
+Posts, Reels, stories, notes and encrypted chat, with a feed whose order you choose.
+
+[![CI](https://img.shields.io/github/actions/workflow/status/Yasser-Ameur/Instagrust/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/Yasser-Ameur/Instagrust/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Yasser-Ameur/Instagrust?label=release&style=flat-square&color=f74c00)](https://github.com/Yasser-Ameur/Instagrust/releases)
+[![License](https://img.shields.io/github/license/Yasser-Ameur/Instagrust?style=flat-square&color=555555)](LICENSE)
+
+[Screens](#screens) · [Features](#features) · [Try it](#try-it) · [How it works](#how-it-works) · [Host it](#host-it) · [Status](#status) · [Contributing](#contributing)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/home-desktop-dark.webp 1x, docs/media/home-desktop-dark@2x.webp 2x">
-  <source media="(prefers-color-scheme: light)" srcset="docs/media/home-desktop-light.webp 1x, docs/media/home-desktop-light@2x.webp 2x">
-  <img alt="The home feed on a desktop screen: the Ranked and Newest first switch above a row of stories and a photo post of a bicycle against a pink wall" src="docs/media/home-desktop-dark.webp" width="960">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp 1x, docs/media/hero-dark@2x.webp 2x">
+  <source media="(prefers-color-scheme: light)" srcset="docs/media/hero-light.webp 1x, docs/media/hero-light@2x.webp 2x">
+  <img alt="Instagrust on a desktop and two phones: the home feed with its Ranked and Newest first switch, a reel of a sunset, and the chat inbox with friends' notes" src="docs/media/hero-dark.webp" width="960">
 </picture>
 
-Instagrust is licensed under AGPL-3.0. Version 0.1.0 is its first release. Every person, caption and picture in the screenshots was made up for the demo and is not in this repository.
+</div>
+
+> [!NOTE]
+> Version 0.1.0 is young: nobody has run it on a public server yet. [Status](#status) says exactly what has been tested and what has not.
+
+## Screens
+
+<table>
+<tr>
+<td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-home-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/phone-home-light.webp"><img alt="The home feed: a row of stories above a photo of a bicycle against a pink wall" src="docs/media/phone-home-dark.webp" width="100%"></picture></td>
+<td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-reels-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/phone-reels-light.webp"><img alt="A reel filling the screen, with like, comment and share at its side" src="docs/media/phone-reels-dark.webp" width="100%"></picture></td>
+<td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-chat-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/phone-chat-light.webp"><img alt="The chat inbox: notes from two friends, the Instants row and two conversations" src="docs/media/phone-chat-dark.webp" width="100%"></picture></td>
+<td width="25%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/phone-profile-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/media/phone-profile-light.webp"><img alt="A profile: picture, counts, a short bio and a grid of photos" src="docs/media/phone-profile-dark.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td align="center"><b>Home</b><br>Ranked or newest first</td>
+<td align="center"><b>Reels</b><br>Up to 60 seconds</td>
+<td align="center"><b>Chat</b><br>End to end encrypted</td>
+<td align="center"><b>Profile</b><br>Public or private</td>
+</tr>
+</table>
+
+<div align="center">
+<img alt="Six scenes of one task: the home feed ranked, the switch pressed to Newest first, the chat screen with the notes tray, a friend's note opened, the reply box open on that note, and the reply sent" src="docs/media/walkthrough.gif" width="820">
+<br><sub>Switch the feed to Newest first, then answer a friend's note.</sub>
+</div>
+
+<sub>Every screen is a capture of the app. The people, captions and pictures in it are invented, and the pictures are AI generated.</sub>
+
+## Features
+
+| You get | What it does |
+|---|---|
+| **Posts, Reels and stories** | One to ten photos in a post, reels of up to 60 seconds by default, stories that disappear after 24 hours. Photos are re-encoded, so camera metadata such as location is removed. |
+| **A feed you control** | One switch above the posts: Ranked or Newest first. The [ranking formula](#the-feed) is published, and under 18s are not offered Ranked. |
+| **Encrypted chat** | Direct and group chats with photos, files and voice notes, encrypted on the device with [MLS](https://www.rfc-editor.org/rfc/rfc9420.html). Link a second device with a code, and turn on an encrypted backup if you want one. |
+| **Notes** | A status of up to 60 characters that mutual followers see for 24 hours. A reply opens the chat. |
+| **Instants** | A photo taken in the app that each mutual follower can open once within 24 hours. |
+| **Accounts and privacy** | Sign up with a password or a passkey. Private accounts, blocks and mutes, a download of your data, and account deletion. |
+| **Moderation** | Reports, moderator and admin roles, a stated reason for every restriction, and an audit log that shows tampering. |
+| **Installs like an app** | A web app with a manifest and a service worker. No app store. |
+
+Notes and Instants are not end to end encrypted, and neither are posts, stories or profiles.
+
+Instagrust has no advertising and no third party tracking. It is not federated, and it has no native mobile app, email or push notifications.
 
 ## Try it
 
-This builds the server and the web app, then starts the repository's demo stack: a fresh database, the `snd` server with chat on, and Caddy serving the web app on one local port.
+You need git, Rust, Node 24, PostgreSQL 18, Caddy, FFmpeg with `ffprobe` on your `PATH`, and Python 3. These steps were run on Windows 11 with Git Bash.
 
-You need git, Rust (rustup installs the version `rust-toolchain.toml` names), Node 24, PostgreSQL 18, Caddy, FFmpeg with `ffprobe` on your `PATH`, and Python 3. It was run on Windows 11 with Git Bash. It was not tried on macOS or Linux, and the web app was not tried on iOS.
+**1. Build the server and the web app**
 
 ```bash
 git clone https://github.com/Yasser-Ameur/Instagrust instagrust
@@ -26,114 +81,130 @@ npm --prefix web run build:wasm
 npm --prefix web run build
 ```
 
-The demo stack needs a PostgreSQL 18 server you can throw away and four roles on it. Make them once, as the superuser, with `psql` on your `PATH`:
+**2. Point it at a PostgreSQL 18 server you can throw away**
 
 ```bash
-psql "$DEMO_SUPERUSER_URL" \
+export DEMO_SUPERUSER_URL='postgres://postgres:<password>@127.0.0.1:5432/postgres'
+export DEMO_PGBIN='<folder that holds psql and pg_dump>'
+export DEMO_CADDY='<path to the caddy executable>'
+```
+
+Create the demo's four roles once:
+
+```bash
+"$DEMO_PGBIN/psql" "$DEMO_SUPERUSER_URL" \
   -c "CREATE ROLE sn_owner NOLOGIN" \
   -c "CREATE ROLE sn_app NOLOGIN" \
   -c "CREATE ROLE snd_owner_test LOGIN PASSWORD 'snd_test' IN ROLE sn_owner" \
   -c "CREATE ROLE snd_app_test LOGIN PASSWORD 'snd_test' IN ROLE sn_app"
 ```
 
-Then start it. The script creates the database `sn_demo` and drops it again on `down`.
+**3. Start it**
 
 ```bash
-export DEMO_SUPERUSER_URL='postgres://postgres:<password>@127.0.0.1:5432/postgres'
-export DEMO_PGBIN='<folder that holds psql and pg_dump>'
-export DEMO_CADDY='<path to the caddy executable>'
 python3 scripts/demo_stack.py up
 ```
 
-Use `py` where Windows has no `python3`. It prints one line and leaves the stack running:
+Use `py` where Windows has no `python3`. When it prints `up: http://localhost:5590`, open that address and sign up. `python3 scripts/demo_stack.py down` stops everything and drops the demo database.
 
-```
-up: http://localhost:5590  snd pid 16888  caddy pid 10136
-```
+<details>
+<summary><b>Fill it with twelve invented people</b></summary>
 
-Open that address and sign up with a username, a password, a birth month and year (you must be at least 16 with the default settings, which the operator can set between 13 and 21) and the terms box. The app then shows a recovery kit once and asks you to read four characters back. The new instance is empty. `python3 scripts/demo_stack.py down` stops both processes and drops the database.
+<br>
 
-To fill it with twelve invented people, with posts, reels and stories, install Playwright for Python and its Chromium (`pip install playwright`, then `python -m playwright install chromium`) and run:
+A new instance is empty. This adds people, posts, reels and stories. It needs FFmpeg 7.1 or newer, and Playwright for Python with its Chromium:
 
 ```bash
+pip install playwright
+python -m playwright install chromium
 python3 scripts/seed_demo_content.py --database sn_demo --origin http://localhost:5590 \
   --ffmpeg "<folder that holds ffmpeg>"
 ```
 
-The seed draws abstract pictures with FFmpeg into `seed-demo-media/`, which you may delete, so your screens will not match the ones here. Its `--media-dir` option takes a folder of your own pictures (a `manifest.json` names each one), and `--chat` then also seeds two chats.
+The seed draws abstract pictures into `seed-demo-media/`, so your screens will not match the ones here. `--media-dir` takes a folder of your own pictures with a `manifest.json` that names each one, and `--chat` then seeds two chats as well.
 
-<img alt="Six scenes of one task: the home feed ranked, the switch pressed to Newest first, the chat screen with the notes tray, a friend's note opened, the reply box open on that note, and the reply sent" src="docs/media/walkthrough.gif" width="720">
+[`docs/media/capture.py`](docs/media/capture.py) takes the screenshots and the walkthrough from a seeded stack, and [`docs/media/make_readme_art.py`](docs/media/make_readme_art.py) puts them in their frames.
 
-The walkthrough is six scenes of 3 seconds: switch the feed to Newest first, then answer a friend's note. [`docs/media/capture.py`](docs/media/capture.py) records it, and the screenshots, from a seeded stack.
+</details>
 
-## What it does
+## How it works
 
-- Photo posts of one to ten images with a caption of up to 2,200 characters, reels of up to 60 seconds, and stories that disappear after 24 hours. Images are re-encoded, and a test checks that camera metadata does not survive.
-- Likes, comments, follows, blocks and mutes, private accounts, and search of people by username prefix.
-- **Notes**: a text status of up to 60 characters that your mutual followers see for 24 hours. They can like it, or reply, which opens the chat. Notes are not end to end encrypted.
-- **Instants**: a photo taken in the app and sent to your mutual followers. Each can open it once within 24 hours, you can unsend it until then, and you keep a private archive of what you sent. Instants are not end to end encrypted, and the app says that people who open one can still capture their screen.
-- A home feed with a visible switch between **Ranked** and **Newest first**, and a Reels feed with Ranked and Popular.
-- Direct chat with end to end encryption through MLS (OpenMLS, compiled to WebAssembly for the browser), photos, files and voice notes in chat, a new device linked with a code that one browser shows and another scans or pastes, checked by six digits on both screens, and a chat backup that is off until you turn it on.
-- Sign up with a password or a passkey, a recovery kit, and a minimum age of 16 by default, which the operator can set between 13 and 21. Settings has screens for downloading your data and for deleting your account.
-- Moderation with reports, moderator and admin roles, a statement of reasons for every restriction, evidence holds, and an audit log that is a hash chain.
-- An installable web app: it has a manifest and a service worker.
+One Rust binary, `snd`, serves the API, live updates and background jobs. PostgreSQL holds the data, media sits on disk, and there is no Redis, message queue or object store to run.
 
-It is not federated, has no native mobile app, sends no email and no push notifications, and carries no advertising or tracking third party.
+```mermaid
+flowchart LR
+    app["Web app<br/>SvelteKit, MLS in WebAssembly"] -->|HTTPS and WebSocket| caddy["Caddy"]
+    caddy -->|API| snd["snd<br/>one Rust binary"]
+    caddy -->|photos and videos| disk[("Media on disk")]
+    snd --> pg[("PostgreSQL 18")]
+    snd --> disk
+    snd -->|each upload| worker["Media worker<br/>sandboxed on Linux"]
+```
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/chat-phone-dark.webp 1x, docs/media/chat-phone-dark@2x.webp 2x">
-  <source media="(prefers-color-scheme: light)" srcset="docs/media/chat-phone-light.webp 1x, docs/media/chat-phone-light@2x.webp 2x">
-  <img alt="The chat screen on a phone: a tray of two friends' notes above the Instants entry and two conversations" src="docs/media/chat-phone-dark.webp" width="300">
-</picture>
+### The feed
 
-## How the feed order works
+Ranked scores recent posts, the last 72 hours by default, with one formula for every viewer ([`score.rs`](crates/sn-feed/src/score.rs)). Older posts follow newest first.
 
-The switch sits on the feed, above the posts, and not in a settings page.
+```
+score = (likes + 2 × comments + 5 × completions + 1) / (age in hours + 2) ^ 1.5
+```
 
-**Ranked** scores a post as `(likes + 2 * comments + 5 * completions + 1) / (age_hours + 2) ^ 1.5` ([`crates/sn-feed/src/score.rs`](crates/sn-feed/src/score.rs)). By default the viewer is not an input: the score uses the post's own counts and age. An operator can switch on a learned second stage that orders Ranked from models trained on the records the server keeps. It is off in the example configuration (`[rank] enabled = false`), and the privacy notice says so when it is on. **Newest first** lists posts from newest to oldest and keeps hourly counts with no account id ([`crates/sn-events/tests/totals.rs`](crates/sn-events/tests/totals.rs), `non_profiled_pages_leave_counts_only`).
+Ranked is the default for adults, and it keeps a record of what it showed you and what you did with it. Newest first keeps only [hourly counts with no account id](crates/sn-events/tests/totals.rs).
 
-Accounts of people under 18 are not offered Ranked ([`crates/sn-api/tests/minor_defaults.rs`](crates/sn-api/tests/minor_defaults.rs), `a_minor_is_refused_the_ranked_modes`).
+An operator can turn on a learned second stage, trained on those records. It is off in the example configuration, and the privacy notice says so when it is on.
 
-## Chat and keys
+### Chat and keys
 
-The threat model says what chat protects: messages and files in chats are encrypted on the device with MLS, and the server stores and forwards them encrypted ([`docs/spec/THREAT-MODEL.md`](docs/spec/THREAT-MODEL.md)). That holds while the app code the server sends your browser is the code published here. Public posts, profiles, stories, reels, notes and Instants are hosted content and are not encrypted this way. The server can see who talks to whom, when and how much.
+Messages and files are encrypted on the device with MLS, through [OpenMLS](https://github.com/openmls/openmls) compiled to WebAssembly. The server stores and forwards them encrypted. Three limits matter:
 
-A member removed from a group cannot read later messages ([`crates/sn-mls/tests/adversarial.rs`](crates/sn-mls/tests/adversarial.rs), `removed_member_cannot_decrypt_later_epochs`). That tests the MLS library. The web app has no screen to create a group.
+- The server sees who talks to whom, when and how much.
+- The protection holds while the app code your server sends is the code published here.
+- The app trusts a contact's key the first time it sees it. Compare security codes with that person to rule out a server that swapped it.
 
-## Run it for real
+Nobody outside the project has audited the encryption. The [threat model](docs/spec/THREAT-MODEL.md) lists what is protected, what is not, and why. If you lose every device, your chat history is gone unless you turned on the encrypted backup and still have your recovery kit.
 
-`snd` is one binary. `snd --help` prints every command; these are the ones an operator types:
+## Host it
+
+[`docs/runbook.md`](docs/runbook.md) walks through a first deployment on Debian or Ubuntu, and [`deploy/`](deploy) holds the Caddyfile, a systemd unit, PostgreSQL settings, backup and restore scripts, and alert rules. Start from [`deploy/config.example.toml`](deploy/config.example.toml): sign up is by invitation there, and the server refuses to start in production until you say who operates it.
+
+<details>
+<summary><b>Operator commands</b></summary>
+
+<br>
 
 | Command | What it does |
 |---|---|
-| `snd admin bootstrap --database <name> --owner-password-file <file> --app-password-file <file>` | Creates the database and its two roles, reading the superuser URL from `SND_SUPERUSER_URL` or `--superuser-url-file`. |
+| `snd admin bootstrap --database <name> --owner-password-file <file> --app-password-file <file>` | Creates the database and its roles, reading the superuser URL from `SND_SUPERUSER_URL` or `--superuser-url-file`. |
 | `snd migrate --config <path>` | Applies the SQL migrations, then exits. |
 | `snd serve --config <path>` | Serves the API, the WebSocket and the job runner. |
 | `snd admin create-invites --config <path> --count <n>` | Makes invite codes for a server that signs up by invitation. |
 | `snd admin grant-role --config <path> --username <name> --role moderator` | Gives a user the moderator or admin role. |
 | `snd admin verify-audit --config <path>` | Checks the audit log chain. |
-| `snd admin accept-audit-log --config <path> --by <name>` | Anchors an audit log that verifies but has no anchor, after a restore ([`docs/runbook.md`](docs/runbook.md)). |
+| `snd admin accept-audit-log --config <path> --by <name>` | Anchors an audit log that verifies but has no anchor, after a restore. |
 
-The other commands, `media-worker`, `confine` and `confine-probe`, are started by the server itself or by the deployment scripts.
+Running `snd` with no arguments prints the full usage, including the sandbox modes the server starts itself.
 
-[`deploy/config.example.toml`](deploy/config.example.toml) is the production configuration. It sets `signup_mode = "invite"`, and its `[operator]` section holds who runs the instance: the privacy notice, the terms, the imprint and the contact page read it from there, and a production node refuses to start without the required keys. The same file sets the limits, among them 30 MiB per image, 512 MiB per video and 60 seconds per video. [`deploy/`](deploy) also holds the Caddyfile, a systemd unit, PostgreSQL settings, backup and restore scripts and alert rules, and [`docs/runbook.md`](docs/runbook.md) walks through a first deployment on Debian or Ubuntu.
-
-Nothing in `deploy/` has run on Linux or on a server yet. The runbook's checklist lists what is still to be ticked.
+</details>
 
 ## Status
 
-Run on one Windows 11 machine for this page, from a fresh clone of this repository:
+| Tested | Not tested yet |
+|---|---|
+| 2,145 Rust tests on Linux against PostgreSQL 18, and the tests that need no database on Windows | A deployment on a real server |
+| 3,383 web tests, and the encryption module in Chrome and Firefox | The app on a real phone, or in Safari, Firefox or on iOS |
+| Dependency advisories and licences, and a short fuzz run of four targets | Passkey sign up in a browser, and the install prompt |
+| The demo above, by hand, on Windows 11 | The demo on Linux and macOS |
 
-- The commands under Try it. The stack came up, sign up reached the recovery kit, and the seed made 46 posts and reels for 12 people.
-- The whole Rust suite, against a throwaway PostgreSQL 18: 2,096 tests passed, none failed, and 44 are ignored by design. `cargo clippy` with warnings as errors is clean, for Windows and for the Linux target.
-- The whole web suite: 387 files, 3,382 tests passed and 2 skipped. The deployment scripts' own tests pass too.
+The counts are from [this CI run](https://github.com/Yasser-Ameur/Instagrust/actions/runs/51487786693); [`docs/ci.md`](docs/ci.md) says what each job proves. No speed figures are published yet: [`PERFORMANCE.md`](docs/spec/PERFORMANCE.md) holds targets, not results.
 
-Not run: anything on Linux or macOS, the app in Safari, Firefox or on iOS, passkey sign up in a browser, a deployment, the install prompt, the WebAssembly tests in a browser, the fuzz targets, `cargo deny` and `cargo audit`. The CI workflow has not run yet. No performance number is published: [`docs/spec/PERFORMANCE.md`](docs/spec/PERFORMANCE.md) holds targets, and `bench/results/` holds the runs so far with their own notes.
+## Contributing
 
-## Develop
+[`CONTRIBUTING.md`](CONTRIBUTING.md) has the build, the checks and the rules for a change. Please report a vulnerability through [`SECURITY.md`](SECURITY.md), not a public issue.
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) lists the build, the checks and the rules for a change. A security report goes through the process in [`SECURITY.md`](SECURITY.md), and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) applies to everyone. The specification is in [`docs/spec/`](docs/spec): [requirements](docs/spec/PRD.md), [design](docs/spec/DESIGN.md), [threat model](docs/spec/THREAT-MODEL.md) and [decisions](docs/spec/DECISIONS.md). The code is the truth where they differ. [`DESIGN.md`](DESIGN.md) is the visual identity and [`site/`](site/index.html) is the landing page. Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
+The design is written down: [requirements](docs/spec/PRD.md), [architecture](docs/spec/DESIGN.md), [threat model](docs/spec/THREAT-MODEL.md), [decisions](docs/spec/DECISIONS.md) and the [visual identity](DESIGN.md). Changes are in the [changelog](CHANGELOG.md).
 
 ## License
 
-AGPL-3.0, see [`LICENSE`](LICENSE). Third party notices are in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+[AGPL-3.0](LICENSE). If you run a changed version for other people, you must offer them its source. Third party notices are in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+
+Instagrust is an independent project. It is not affiliated with, endorsed by or connected to Instagram or Meta.
