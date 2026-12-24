@@ -132,7 +132,7 @@ The seed draws abstract pictures into `seed-demo-media/`, so your screens will n
 One Rust binary, `snd`, serves the API, live updates and background jobs. PostgreSQL holds the data, media sits on disk, and there is no Redis, message queue or object store to run.
 
 ```mermaid
-flowchart LR
+flowchart TB
     app["Web app<br/>SvelteKit, MLS in WebAssembly"] -->|HTTPS and WebSocket| caddy["Caddy"]
     caddy -->|API| snd["snd<br/>one Rust binary"]
     caddy -->|photos and videos| disk[("Media on disk")]
