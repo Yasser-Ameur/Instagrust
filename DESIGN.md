@@ -2,11 +2,11 @@
 
 This file is the product's look. The app reads it through `web/src/app.css`, the landing page through `site/index.html`, and the README media is captured from the app in both themes. The values below are the ones `web/src/app.css` already declares; a value on any surface that is missing here is a bug in one of the two. The technical design of the system is `docs/spec/DESIGN.md`, a different document.
 
-The product is for people on a phone who want to keep up with the people they chose, in an order they choose. It is a photo first app: white paper in the light theme and true black in the dark one, so a picture is the brightest or the most colourful thing on the screen, set in the system's own sans, with one rust accent that marks where the reader can act. The layout is the familiar one of a photo network, a slim top bar, a row of stories, edge to edge posts and a bar of icons at the foot; the identity is the rust accent, the two overlapping squares of the mark and the feed switch. The adjective pair is plain and deliberate.
+The product is for people on a phone who want to keep up with the people they chose, in an order they choose. It is a photo first app: white paper in the light theme and true black in the dark one, so a picture is the brightest or the most colourful thing on the screen, set in the system's own sans, with one rust accent that marks where the reader can act. The layout is the familiar one of a photo network, a slim top bar, a row of stories, edge to edge posts and a bar of icons at the foot; the identity is the rust accent, the orange camera and the feed switch. The adjective pair is plain and deliberate.
 
 ## Not this
 
-- The purple to orange gradient and the camera glyph of the large photo networks, their wordmark and their icon set. The shell borrows their layout conventions and nothing of their brand.
+- The purple to orange gradient, the wordmark and the icon set of the large photo networks. The mark is a camera in the same tradition, on an orange ground.
 - Blue as the brand hue, which the privacy messengers and the open networks around it share.
 - A dark-only "secure" look with green terminal text.
 
@@ -129,7 +129,7 @@ The same tokens carry every other screen. Lists and forms use 48 px rows with a 
 
 ## Motif and mark
 
-The mark is two overlapping rounded squares in one stroke on the rust accent, `web/static/icon.svg`. The same two squares in the accent colour stand beside the wordmark in the top bar and the sidebar. The motifs from the mechanism are the feed switch, a two option control with the chosen option filled, and the story ring, the accent running to amber. The ring is the only gradient in the app.
+The mark is a white camera outline, a rounded square with a round lens and a dot, on an orange tile. The tile runs from amber (`#ffa62b`) at the bottom left through orange (`#f7620a`) to red orange (`#d42e08`) at the top right. The file is `web/static/icon.svg`, and `web/scripts/icons.mjs` draws the PNG icons from the same numbers. The same drawing, in its own colours in both themes, stands beside the wordmark in the top bar and the sidebar. Orange belongs to the mark only: text and controls keep the accent, which has the contrast for them. The motifs from the mechanism are the feed switch, a two option control with the chosen option filled, and the story ring, the accent running to amber. The ring and the mark are the only gradients in the app.
 
 ## Motion
 

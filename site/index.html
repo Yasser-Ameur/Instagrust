@@ -61,8 +61,6 @@ h3 { font-size: 1rem; }
 
 header { border-bottom: 1px solid var(--border); }
 header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; flex-wrap: wrap; }
-header a.mark rect:first-child { fill: var(--accent); }
-header a.mark g { fill: none; stroke: var(--on-accent); stroke-width: 28; }
 header a.mark { gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; }
 header nav { display: flex; gap: 4px; flex-wrap: wrap; }
 header nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; color: var(--text); text-decoration: none; }
@@ -120,12 +118,18 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 <header>
 	<div class="wrap">
 		<a class="mark" href="#top" aria-label="Instagrust, top of the page">
-			<svg width="32" height="32" viewBox="0 0 512 512" role="img" aria-label="Two overlapping rounded squares">
-				<rect width="512" height="512" rx="112"></rect>
-				<g>
-					<rect x="180" y="104" width="228" height="228" rx="48"></rect>
-					<rect x="104" y="180" width="228" height="228" rx="48"></rect>
+			<svg width="32" height="32" viewBox="0 0 512 512" role="img" aria-label="An orange camera">
+				<linearGradient id="mark" x1="0" y1="1" x2="1" y2="0">
+					<stop offset="0" stop-color="#ffa62b"></stop>
+					<stop offset="0.5" stop-color="#f7620a"></stop>
+					<stop offset="1" stop-color="#d42e08"></stop>
+				</linearGradient>
+				<rect width="512" height="512" rx="118" fill="url(#mark)"></rect>
+				<g fill="none" stroke="#ffffff">
+					<rect x="101" y="101" width="310" height="310" rx="86" stroke-width="31"></rect>
+					<circle cx="256" cy="256" r="72" stroke-width="31"></circle>
 				</g>
+				<circle cx="347" cy="165" r="20" fill="#ffffff"></circle>
 			</svg>
 			<span class="word">Instagrust</span>
 		</a>
@@ -148,7 +152,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 				<a class="button" href="#run">Run the demo</a>
 				<a class="link" href="#order">Try the switch</a>
 			</div>
-			<p class="proof">Run on Windows 11 against PostgreSQL 18: all 2,096 Rust tests and 3,382 web tests pass. Nothing has run on Linux yet.</p>
+			<p class="proof">2,145 Rust tests pass on Linux against PostgreSQL 18, and 3,383 web tests pass with them. No one has deployed it to a public server yet.</p>
 		</div>
 
 		<div class="demo" id="order">
@@ -232,7 +236,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 		<div><dt>Stories expire</dt><dd><code>story_expires_and_job_deletes</code> in <code>crates/sn-social/tests/kinds.rs</code>.</dd></div>
 		<div><dt>Camera metadata does not survive upload</dt><dd><code>exif_stripped</code> in <code>crates/sn-media/tests/image.rs</code>.</dd></div>
 	</dl>
-	<p class="cap">These tests passed on Windows 11. Those in the notes, Instants, events, API, safety and accounts files ran against PostgreSQL 18, and the metadata and MLS tests need no database. Nothing has run on Linux, and only Chromium has been used on the app.</p>
+	<p class="cap">These tests pass on Linux in continuous integration, those that need a database against PostgreSQL 18. Only Chromium has been used on the app itself.</p>
 </div>
 </section>
 

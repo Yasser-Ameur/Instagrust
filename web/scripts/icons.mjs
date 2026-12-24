@@ -1,22 +1,25 @@
 // node scripts/icons.mjs: draws the app's PNG icons from the vector mark of static/icon.svg and
 // static/icon-maskable.svg, and writes them into static/. Phones want raster icons: Android asks
 // the manifest for 192 and 512 px PNGs and a maskable one, and iOS takes only a PNG
-// apple-touch-icon. The mark is two rounded squares stroked over a rounded tile, so it is drawn
-// here from the same numbers, with 4 x 4 samples a pixel for smooth edges, and encoded with the
+// apple-touch-icon. The mark is a camera, a rounded square with a ring and a dot in it, so it is drawn here from the same numbers, with 4 x 4 samples a pixel for smooth edges, and encoded with the
 // zlib Node ships. No image library is needed.
 import { deflateSync, crc32 } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // The numbers of icon.svg, in its 512 unit box.
-const ACCENT = [0x9c, 0x3b, 0x1f];
 const WHITE = [0xff, 0xff, 0xff];
-const TILE_RADIUS = 112;
-const STROKE = 28;
-const SQUARES = [
-	{ x: 180, y: 104, size: 228, radius: 48 },
-	{ x: 104, y: 180, size: 228, radius: 48 }
+// The tile's gradient, from the bottom left corner to the top right one.
+const STOPS = [
+	[0xff, 0xa6, 0x2b],
+	[0xf7, 0x62, 0x0a],
+	[0xd4, 0x2e, 0x08]
 ];
+const TILE_RADIUS = 118;
+// The camera's body, an outline: half its side, its corner and its stroke.
+const BODY = { half: 155, radius: 86, stroke: 31 };
+const LENS = { r: 72, stroke: 31 };
+const FLASH = { x: 347, y: 165, r: 20 };
 // icon-maskable.svg fills the whole square and shrinks the mark to 72 percent about the centre,
 // so it stays inside the safe circle a launcher's mask keeps.
 const MASKABLE_SCALE = 0.72;
@@ -50,11 +53,23 @@ function colourAt(x, y, maskable) {
 	const scale = maskable ? MASKABLE_SCALE : 1;
 	const mx = 256 + (x - 256) / scale;
 	const my = 256 + (y - 256) / scale;
-	const stroke = SQUARES.some(({ x: sx, y: sy, size, radius }) => {
-		const d = roundedSquare(mx, my, sx + size / 2, sy + size / 2, size / 2, radius);
-		return Math.abs(d) <= STROKE / 2;
-	});
-	return stroke ? WHITE : ACCENT;
+	return inGlyph(mx, my) ? WHITE : gradientAt(x, y);
+}
+
+/** @param {number} x @param {number} y */
+function inGlyph(x, y) {
+	const { half, radius, stroke } = BODY;
+	if (Math.abs(roundedSquare(x, y, 256, 256, half, radius)) <= stroke / 2) return true;
+	if (Math.hypot(x - FLASH.x, y - FLASH.y) <= FLASH.r) return true;
+	return Math.abs(Math.hypot(x - 256, y - 256) - LENS.r) <= LENS.stroke / 2;
+}
+
+/** @param {number} x @param {number} y */
+function gradientAt(x, y) {
+	const at = ((x + 512 - y) / 1024) * 2;
+	const [from, to] = at < 1 ? [STOPS[0], STOPS[1]] : [STOPS[1], STOPS[2]];
+	const part = at < 1 ? at : at - 1;
+	return from.map((value, i) => value + (to[i] - value) * part);
 }
 
 // The icon as RGBA rows, each colour averaged over its samples with straight alpha.

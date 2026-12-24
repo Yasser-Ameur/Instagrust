@@ -132,9 +132,18 @@
 	<section class="viewer" aria-labelledby="story-title">
 		<!-- The brand in the corner of a wide screen; a phone has the story and nothing around it. -->
 		<a class="corner" href={resolve('/(app)')}>
-			<svg viewBox="0 0 24 24" aria-hidden="true">
-				<rect x="7.5" y="3" width="13.5" height="13.5" rx="3" />
-				<rect x="3" y="7.5" width="13.5" height="13.5" rx="3" />
+			<svg viewBox="0 0 512 512" aria-hidden="true">
+				<linearGradient id="mark-story" x1="0" y1="1" x2="1" y2="0">
+					<stop offset="0" stop-color="#ffa62b" />
+					<stop offset="0.5" stop-color="#f7620a" />
+					<stop offset="1" stop-color="#d42e08" />
+				</linearGradient>
+				<rect width="512" height="512" rx="118" fill="url(#mark-story)" />
+				<g fill="none" stroke="#ffffff">
+					<rect x="101" y="101" width="310" height="310" rx="86" stroke-width="31" />
+					<circle cx="256" cy="256" r="72" stroke-width="31" />
+				</g>
+				<circle cx="347" cy="165" r="20" fill="#ffffff" />
 			</svg>
 			<span>{__PRODUCT_NAME__}</span>
 		</a>
@@ -581,9 +590,6 @@
 		.corner svg {
 			inline-size: 24px;
 			block-size: 24px;
-			fill: none;
-			stroke: var(--accent);
-			stroke-width: 2;
 		}
 	}
 	/* A phone: nothing around the story. */

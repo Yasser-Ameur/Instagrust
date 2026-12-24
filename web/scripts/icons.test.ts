@@ -27,9 +27,12 @@ describe('the PNG icons', () => {
 		const full = renderIcon(192, true);
 		expect(plain[3]).toBe(0);
 		expect(full[3]).toBe(255);
-		// The centre of the tile, between the two squares' strokes, is the accent colour.
-		const centre = (96 * 192 + 96) * 4;
-		expect([...plain.subarray(centre, centre + 4)]).toEqual([0x9c, 0x3b, 0x1f, 255]);
+		// The middle of the lens is the middle of the tile's gradient, and the ring around it is white.
+		const pixel = (col: number, row: number) => [
+			...plain.subarray((row * 192 + col) * 4, (row * 192 + col) * 4 + 4)
+		];
+		expect(pixel(96, 96)).toEqual([0xf7, 0x62, 0x0a, 255]);
+		expect(pixel(123, 96)).toEqual([255, 255, 255, 255]);
 	});
 
 	it('keeps the maskable mark inside the safe circle of 40 percent of the size', () => {
