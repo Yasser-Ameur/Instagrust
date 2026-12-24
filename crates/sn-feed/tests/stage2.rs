@@ -586,12 +586,16 @@ async fn a_missing_model_serves_the_plain_feeds_and_is_counted() {
     assert_eq!(impression_count(&app).await, 0);
 }
 
-#[derive(Clone, Default)]
-struct Lines(Arc<std::sync::Mutex<Vec<u8>>>);
+/// The lines logged since `start_capture`, while a test holds every database slot.
+static LOGGED: std::sync::Mutex<Option<Vec<u8>>> = std::sync::Mutex::new(None);
 
-impl std::io::Write for Lines {
+struct ToLogged;
+
+impl std::io::Write for ToLogged {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
+        if let Some(lines) = LOGGED.lock().unwrap().as_mut() {
+            lines.extend_from_slice(buf);
+        }
         Ok(buf.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
@@ -599,11 +603,31 @@ impl std::io::Write for Lines {
     }
 }
 
-impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Lines {
-    type Writer = Lines;
-    fn make_writer(&'a self) -> Lines {
-        self.clone()
-    }
+/// Starts keeping what every thread logs from WARN up. The subscriber is global, since one set
+/// for this thread misses blocking threads and can be refused a call site that a test on another
+/// thread reached first. The caller holds `db_slot_alone`, so no other test logs meanwhile.
+fn start_capture() {
+    static INSTALLED: std::sync::Once = std::sync::Once::new();
+    INSTALLED.call_once(|| {
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::WARN)
+            .with_ansi(false)
+            .with_writer(|| ToLogged)
+            .init();
+    });
+    *LOGGED.lock().unwrap() = Some(Vec::new());
+    std::thread::spawn(|| tracing::warn!("canary from another thread"))
+        .join()
+        .unwrap();
+    let seen = LOGGED.lock().unwrap().clone().unwrap();
+    assert!(
+        String::from_utf8_lossy(&seen).contains("canary from another thread"),
+        "the capture misses other threads"
+    );
+}
+
+fn end_capture() -> String {
+    String::from_utf8(LOGGED.lock().unwrap().take().unwrap()).unwrap()
 }
 
 /// Files older than the days the operator declared are not used: the plain feeds answer, the
@@ -611,7 +635,7 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Lines {
 /// follow.
 #[tokio::test(flavor = "current_thread")]
 async fn a_stale_model_serves_the_plain_feeds_and_says_why_once() {
-    let _slot = db_slot().await;
+    let _slot = db_slot_alone().await;
     let app = db_app!(feed_cfg(), open_rules());
     let viewer = seed(&app, "viewer").await;
     let a = seed(&app, "alice").await;
@@ -619,14 +643,7 @@ async fn a_stale_model_serves_the_plain_feeds_and_says_why_once() {
     recount(&app).await;
     let p = post_with(&app, &a, hours(1)).await;
     let r = post_with(&app, &a, reel(1)).await;
-    let lines = Lines::default();
-    let guard = tracing::subscriber::set_default(
-        tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::WARN)
-            .with_ansi(false)
-            .with_writer(lines.clone())
-            .finish(),
-    );
+    start_capture();
     app.feed.enable_stage2(Err(RankError::Stale(
         "the newest model file is 20 days old and rank.records_days is 14".to_owned(),
     )));
@@ -639,11 +656,10 @@ async fn a_stale_model_serves_the_plain_feeds_and_says_why_once() {
         let page = reels(&app, &viewer, FeedMode::Ranked, None, 10).await;
         assert_eq!((page.mode, ids(&page)), (FeedMode::Popular, vec![r.id]));
     }
-    drop(guard);
+    let log = end_capture();
     assert_eq!(result(&app, "stale_model"), 4);
     assert_eq!(result(&app, "no_model"), 0);
     assert_eq!(impression_count(&app).await, 0);
-    let log = String::from_utf8(lines.0.lock().unwrap().clone()).unwrap();
     let said: Vec<&str> = log.lines().filter(|l| l.contains("records_days")).collect();
     assert_eq!(
         said.len(),
@@ -658,7 +674,7 @@ async fn a_stale_model_serves_the_plain_feeds_and_says_why_once() {
 /// logged at the change, and the model is dropped from memory. The clock is held by the test.
 #[tokio::test(flavor = "current_thread")]
 async fn a_stage_2_that_ages_out_while_running_is_dropped_and_never_used_again() {
-    let _slot = db_slot().await;
+    let _slot = db_slot_alone().await;
     let app = db_app!(feed_cfg(), open_rules());
     let viewer = seed(&app, "viewer").await;
     let a = seed(&app, "alice").await;
@@ -670,14 +686,7 @@ async fn a_stage_2_that_ages_out_while_running_is_dropped_and_never_used_again()
     let second = post_with(&app, &b, hours(3)).await;
     likes(&app, &first, 99).await;
     let r = post_with(&app, &a, reel(2)).await;
-    let lines = Lines::default();
-    let guard = tracing::subscriber::set_default(
-        tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::WARN)
-            .with_ansi(false)
-            .with_writer(lines.clone())
-            .finish(),
-    );
+    start_capture();
     let built = std::time::SystemTime::now();
     let limit = Duration::from_secs(14 * 86_400);
     let skew = Arc::new(AtomicUsize::new(0));
@@ -715,11 +724,10 @@ async fn a_stage_2_that_ages_out_while_running_is_dropped_and_never_used_again()
         skew.store(0, Ordering::SeqCst);
         assert!(!app.feed.stage2_in_use(), "stale until restart");
     }
-    drop(guard);
+    let log = end_capture();
     assert_eq!(result(&app, "ranked"), 2);
     assert_eq!(result(&app, "stale_model"), 4);
     assert_eq!(Arc::strong_count(&calls), 1, "the model was dropped");
-    let log = String::from_utf8(lines.0.lock().unwrap().clone()).unwrap();
     let said: Vec<&str> = log.lines().filter(|l| l.contains("records_days")).collect();
     assert_eq!(said.len(), 1, "one warning at the change: {log}");
 }

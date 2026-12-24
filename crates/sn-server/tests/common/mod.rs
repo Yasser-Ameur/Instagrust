@@ -11,6 +11,7 @@
 //! peer: what the wiring tests share.
 
 pub mod chat;
+pub mod logs;
 pub mod ws;
 
 use std::net::SocketAddr;

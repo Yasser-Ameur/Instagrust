@@ -726,11 +726,22 @@ pub async fn reset_body(app: &App, user: &User, upload: Value, code: Option<&str
     })
 }
 
-/// The statements sqlx runs while `f` runs on this thread, each with its parameters taken out.
+type Statements = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+tokio::task_local! {
+    static STATEMENTS: Statements;
+}
+
+/// The statements sqlx runs while `f` runs in this task, each with its parameters taken out.
+///
+/// One global subscriber is installed once and hands each event to the task that raised it. A
+/// subscriber set per thread is not enough: tracing caches per call site whether anyone listens,
+/// and a test on another thread could cache "nobody" for the sqlx call site while this one was
+/// listening, so the capture would see no statement.
 pub async fn statements_of<F: std::future::Future<Output = Resp>>(f: F) -> (Resp, Vec<String>) {
     use tracing_subscriber::layer::SubscriberExt as _;
-    #[derive(Clone, Default)]
-    struct Capture(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
+    static INSTALLED: std::sync::Once = std::sync::Once::new();
+    struct Capture;
     struct Field(Option<String>);
     impl tracing::field::Visit for Field {
         fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
@@ -753,18 +764,18 @@ pub async fn statements_of<F: std::future::Future<Output = Resp>>(f: F) -> (Resp
             if event.metadata().target() == "sqlx::query" {
                 let mut field = Field(None);
                 event.record(&mut field);
-                self.0
-                    .lock()
-                    .unwrap()
-                    .push(field.0.unwrap_or_else(|| "?".to_owned()));
+                let statement = field.0.unwrap_or_else(|| "?".to_owned());
+                // An event outside any capture belongs to no test and is dropped.
+                let _ = STATEMENTS.try_with(|seen| seen.lock().unwrap().push(statement));
             }
         }
     }
-    let capture = Capture::default();
-    let subscriber = tracing_subscriber::registry().with(capture.clone());
-    let guard = tracing::subscriber::set_default(subscriber);
-    let r = f.await;
-    drop(guard);
-    let seen = capture.0.lock().unwrap().clone();
+    INSTALLED.call_once(|| {
+        tracing::subscriber::set_global_default(tracing_subscriber::registry().with(Capture))
+            .expect("no other global subscriber in this test binary");
+    });
+    let seen = Statements::default();
+    let r = STATEMENTS.scope(seen.clone(), f).await;
+    let seen = seen.lock().unwrap().clone();
     (r, seen)
 }

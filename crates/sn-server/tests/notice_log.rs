@@ -11,38 +11,12 @@
 
 mod common;
 
-use std::io::Write;
-use std::sync::{Arc, Mutex};
-
 use common::*;
 use serde_json::json;
-use tracing_subscriber::fmt::MakeWriter;
-use tracing_subscriber::fmt::format::FmtSpan;
 
-#[derive(Clone, Default)]
-struct Buffer(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Buffer {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> MakeWriter<'a> for Buffer {
-    type Writer = Buffer;
-    fn make_writer(&'a self) -> Buffer {
-        self.clone()
-    }
-}
-
-/// One thread runs the whole test, so a subscriber set for this thread sees every event of the
-/// request, the span fields of the request included.
-#[tokio::test(flavor = "current_thread")]
+#[tokio::test]
 async fn the_status_token_reaches_no_log_line() {
+    let logs = common::logs::capture();
     let Some(env) = Env::new("notice-log").await else {
         return;
     };
@@ -70,14 +44,7 @@ async fn the_status_token_reaches_no_log_line() {
         .expect("the receipt holds a status URL with a token");
     assert!(token.len() >= 32, "{token}");
 
-    let buffer = Buffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_span_events(FmtSpan::FULL)
-        .with_ansi(false)
-        .with_writer(buffer.clone())
-        .finish();
-    let guard = tracing::subscriber::set_default(subscriber);
+    let before = logs.text().len();
     let path = format!("/api/v1/notices/{id}?token={token}");
     let found = call(&app, "GET", &path, None, None).await;
     let wrong = call(
@@ -89,13 +56,15 @@ async fn the_status_token_reaches_no_log_line() {
     )
     .await;
     let none = call(&app, "GET", &format!("/api/v1/notices/{id}"), None, None).await;
-    drop(guard);
     assert_eq!((found.status, wrong.status, none.status), (200, 404, 404));
-    let logged = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
-    assert!(
-        logged.contains("request_id"),
-        "the capture saw no request span: {logged}"
-    );
+    let logged = logs.text();
+    // The capture saw the three reads at work: their request spans and the token lookup.
+    for known in ["request_id", "status_token_hash = $2"] {
+        assert!(
+            logged[before..].contains(known),
+            "the capture saw no {known:?}: {logged}"
+        );
+    }
     assert!(
         !logged.contains(&token),
         "the token is in the log:\n{logged}"

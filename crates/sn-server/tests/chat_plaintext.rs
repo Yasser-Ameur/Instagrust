@@ -12,33 +12,8 @@
 
 mod common;
 
-use std::io::Write;
-use std::sync::{Arc, Mutex};
-
 use common::chat::*;
 use common::*;
-use tracing_subscriber::fmt::MakeWriter;
-use tracing_subscriber::fmt::format::FmtSpan;
-
-#[derive(Clone, Default)]
-struct Buffer(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Buffer {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> MakeWriter<'a> for Buffer {
-    type Writer = Buffer;
-    fn make_writer(&'a self) -> Buffer {
-        self.clone()
-    }
-}
 
 /// The columns that can hold text or bytes: (table, column, type).
 async fn columns(env: &Env) -> Vec<(String, String, String)> {
@@ -79,18 +54,9 @@ async fn hits(env: &Env, cols: &[(String, String, String)], needle: &str) -> Vec
     found
 }
 
-/// One thread runs the whole test, so the subscriber set for it sees every event of every
-/// request and of the background tasks.
-#[tokio::test(flavor = "current_thread")]
+#[tokio::test]
 async fn no_plaintext_on_server() {
-    let buffer = Buffer::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_span_events(FmtSpan::FULL)
-        .with_ansi(false)
-        .with_writer(buffer.clone())
-        .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    let logs = common::logs::capture();
     let Some(env) = Env::new("chat-plaintext").await else {
         return;
     };
@@ -163,11 +129,11 @@ async fn no_plaintext_on_server() {
     }
     assert!(leaked.is_empty(), "plaintext in the database: {leaked:?}");
 
-    let logged = String::from_utf8_lossy(&buffer.0.lock().unwrap()).into_owned();
-    assert!(
-        logged.contains("request_id"),
-        "the capture saw no request span"
-    );
+    let logged = logs.text();
+    // The capture saw the server at work: a request and the write of a message.
+    for known in ["request_id", "INSERT INTO chat_messages"] {
+        assert!(logged.contains(known), "the capture saw no {known:?}");
+    }
     for needle in ["zq-plain", &b64(from_ana), &b64(from_bea), &b64("zq-plain")] {
         assert!(!logged.contains(needle), "{needle:?} is in the log");
     }
