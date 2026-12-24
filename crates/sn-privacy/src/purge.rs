@@ -11,14 +11,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::json;
-use sn_core::Id;
+use serde_json::{Value, json};
+use sn_core::{Id, Timestamp};
 use sn_jobs::{ClaimedJob, JobError, JobHandler};
 
 use crate::export::release_all;
 use crate::{Inner, Privacy, remove_archives};
 
-/// The users one run takes at most. A larger backlog goes on at the next scan, an hour later.
+/// The lost audit rows one run writes at most. The scan of due users has no cap: the notice says
+/// erasure usually comes within an hour of the grace and a large backlog can take longer, so one
+/// run purges every user due, and the runner renews the lease while it goes on.
 const RUN_LIMIT: i64 = 200;
 
 struct UserPurge(Arc<Inner>);
@@ -83,11 +85,14 @@ impl Privacy {
         events.purge_user(user).await.map_err(step("events"))?;
         // A job names its user in `owner_id` for the per user caps (media jobs do). The row stays,
         // as a finished job does until its own retention, but no column keeps the purged id.
-        sqlx::query("UPDATE jobs SET owner_id = NULL WHERE owner_id = $1")
-            .bind(user.as_i64())
-            .execute(&inner.pool)
-            .await
-            .map_err(step("jobs"))?;
+        sqlx::query(
+            "UPDATE jobs SET owner_id = NULL WHERE id = ANY(ARRAY( \
+               SELECT id FROM jobs WHERE owner_id = $1 ORDER BY id FOR UPDATE))",
+        )
+        .bind(user.as_i64())
+        .execute(&inner.pool)
+        .await
+        .map_err(step("jobs"))?;
         // The archives of the user's exports give their blobs back before their rows cascade.
         let mut tx = inner.pool.begin().await.map_err(step("exports"))?;
         let archives = release_all(&mut tx, user).await.map_err(step("exports"))?;
@@ -101,12 +106,31 @@ impl Privacy {
             .await
             .map_err(step("accounts"))?;
         // The audit row last, naming the user by the numeric id the retention keeps.
-        let mut conn = inner.pool.acquire().await.map_err(step("audit"))?;
-        inner
-            .audit(&mut conn, None, "deletion.purged", user, json!({}))
+        self.append_purged(user, json!({}))
             .await
-            .map_err(step("audit"))?;
-        Ok(())
+            .map_err(step("audit"))
+    }
+
+    /// Appends `deletion.purged` for a user whose account is gone, unless the row is there
+    /// already: a run that lost its lease may finish a user another run has finished. The check
+    /// and the append are under the purge lock, so two runs cannot both find none.
+    async fn append_purged(&self, user: Id, detail: Value) -> Result<(), sqlx::Error> {
+        let mut tx = self.inner.pool.begin().await?;
+        sn_db::purge::lock_purges(&mut tx).await?;
+        let missing: Option<i32> = sqlx::query_scalar(
+            "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM users WHERE id = $1) \
+               AND NOT EXISTS (SELECT 1 FROM audit_log \
+                               WHERE object_id = $1 AND action = 'deletion.purged')",
+        )
+        .bind(user.as_i64())
+        .fetch_optional(&mut *tx)
+        .await?;
+        if missing.is_some() {
+            self.inner
+                .audit(&mut tx, None, "deletion.purged", user, detail)
+                .await?;
+        }
+        tx.commit().await
     }
 
     /// Writes the `deletion.purged` row of a user whose account is gone but whose row is not
@@ -133,70 +157,58 @@ impl Privacy {
         .await
         .map_err(step("looking for a lost audit row"))?;
         for id in lost {
-            let user = Id::from_i64(id);
-            let mut tx = self.inner.pool.begin().await.map_err(step("audit"))?;
-            let still_lost: Option<i32> = sqlx::query_scalar(
-                "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM users WHERE id = $1) \
-                   AND NOT EXISTS (SELECT 1 FROM audit_log \
-                                   WHERE object_id = $1 AND action = 'deletion.purged')",
-            )
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(step("audit"))?;
-            if still_lost.is_some() {
-                self.inner
-                    .audit(
-                        &mut tx,
-                        None,
-                        "deletion.purged",
-                        user,
-                        json!({ "recovered": true }),
-                    )
-                    .await
-                    .map_err(step("audit"))?;
-            }
-            tx.commit().await.map_err(step("audit"))?;
+            self.append_purged(Id::from_i64(id), json!({ "recovered": true }))
+                .await
+                .map_err(step("audit"))?;
         }
         Ok(())
     }
 
-    /// One scan: the users whose date has passed, in id order, each purged in turn. A user whose
-    /// purge fails does not stop the others; the first failure is returned at the end. The
-    /// audit rows an earlier run lost are written first.
+    /// One run: the audit rows an earlier run lost are written first. A first pass then takes
+    /// every user whose date has passed, in id order, each purged in turn; a second takes those
+    /// who became due after the run started, so it also covers ids the first had gone past and
+    /// leaves the ones the first failed on to the next run. A user whose purge fails does not
+    /// stop the others; the first failure is returned at the end.
     async fn purge_due(&self) -> Result<(), JobError> {
         let mut first_failure: Option<String> = None;
         if let Err(message) = self.repair_missing_audit().await {
             tracing::warn!(error = %message, "a lost purge audit row was not repaired");
             first_failure = Some(message);
         }
-        let mut after = 0i64;
-        let mut taken = 0i64;
-        while taken < RUN_LIMIT {
-            let batch: Vec<i64> = sqlx::query_scalar(
-                "SELECT id FROM users WHERE deletion_due_at <= now() AND id > $1 \
-                 ORDER BY id LIMIT 20",
-            )
-            .bind(after)
-            .fetch_all(&self.inner.pool)
+        let scan_failed = |e| JobError::Retryable(format!("scanning for due users: {e}"));
+        let started: Timestamp = sqlx::query_scalar("SELECT clock_timestamp()")
+            .fetch_one(&self.inner.pool)
             .await
-            .map_err(|e| JobError::Retryable(format!("scanning for due users: {e}")))?;
-            let Some(last) = batch.last().copied() else {
-                break;
-            };
-            after = last;
-            for id in batch {
-                taken += 1;
-                let user = Id::from_i64(id);
-                let outcome = match self.is_due(user).await {
-                    Ok(true) => self.purge_one(user).await,
-                    Ok(false) => Ok(()),
-                    Err(e) => Err(format!("checking the date: {e}")),
+            .map_err(scan_failed)?;
+        for due_after in [None, Some(started)] {
+            let mut after = 0i64;
+            loop {
+                let batch: Vec<i64> = sqlx::query_scalar(
+                    "SELECT id FROM users WHERE deletion_due_at <= now() AND id > $1 \
+                       AND ($2::timestamptz IS NULL OR deletion_due_at > $2) \
+                     ORDER BY id LIMIT 20",
+                )
+                .bind(after)
+                .bind(due_after)
+                .fetch_all(&self.inner.pool)
+                .await
+                .map_err(scan_failed)?;
+                let Some(last) = batch.last().copied() else {
+                    break;
                 };
-                if let Err(message) = outcome {
-                    tracing::warn!(user = %user, error = %message, "a purge did not finish");
-                    // The job row keeps this text, so it names no user; the log line above does.
-                    first_failure.get_or_insert(format!("a purge did not finish: {message}"));
+                after = last;
+                for id in batch {
+                    let user = Id::from_i64(id);
+                    let outcome = match self.is_due(user).await {
+                        Ok(true) => self.purge_one(user).await,
+                        Ok(false) => Ok(()),
+                        Err(e) => Err(format!("checking the date: {e}")),
+                    };
+                    if let Err(message) = outcome {
+                        tracing::warn!(user = %user, error = %message, "a purge did not finish");
+                        // The job row keeps this text, so it names no user; the log line above does.
+                        first_failure.get_or_insert(format!("a purge did not finish: {message}"));
+                    }
                 }
             }
         }

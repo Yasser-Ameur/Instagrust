@@ -9,6 +9,7 @@ use sqlx::migrate::{MigrateError, Migrator};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 pub mod audit;
+pub mod purge;
 pub mod roles;
 pub mod testing;
 

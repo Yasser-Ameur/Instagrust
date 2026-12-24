@@ -255,26 +255,24 @@ const SET_SETTING_SQL: &str = "INSERT INTO instant_settings (user_id, hidden) VA
      ON CONFLICT (user_id) DO UPDATE SET hidden = EXCLUDED.hidden";
 
 /// The sent instants past their 24 hours, locked for the state change; one locked elsewhere (an
-/// open or an unsend under way) is left for the next batch or run.
-const LOCK_LAPSED_SQL: &str = "SELECT id FROM instants WHERE id IN ( \
-       SELECT id FROM instants WHERE state = 1 AND created_at <= now() - interval '24 hours' \
-       ORDER BY created_at LIMIT $1) \
-     AND state = 1 AND created_at <= now() - interval '24 hours' \
-     ORDER BY id FOR UPDATE SKIP LOCKED";
+/// open or an unsend under way) is skipped, not counted against the batch, and left for a run.
+const LOCK_LAPSED_SQL: &str = "SELECT id FROM instants \
+     WHERE state = 1 AND created_at <= now() - interval '24 hours' \
+     ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED";
 const LAPSE_SQL: &str = "UPDATE instants SET state = 4 WHERE id = ANY($1)";
-const PRUNE_SENDS_SQL: &str =
-    "DELETE FROM instant_sends WHERE sent_at <= now() - interval '24 hours'";
+/// A row the purge of its author holds is skipped, so the job never waits for one.
+const PRUNE_SENDS_SQL: &str = "DELETE FROM instant_sends WHERE ctid = ANY(ARRAY( \
+       SELECT ctid FROM instant_sends WHERE sent_at <= now() - interval '24 hours' \
+       FOR UPDATE SKIP LOCKED))";
 /// The instants sent more than $1 days ago, whatever their state except a removed or deleted one
 /// that is held, locked for their end. Those the hold has not let go of stay for the job that ends
 /// tombstones.
 const LOCK_AGED_SQL: &str = concat!(
-    "SELECT id, media_id, state FROM instants i WHERE i.id IN ( \
-       SELECT id FROM instants WHERE created_at <= now() - make_interval(days => $1) \
-       ORDER BY created_at LIMIT $2) \
-     AND i.created_at <= now() - make_interval(days => $1) \
+    "SELECT id, media_id, state FROM instants i \
+     WHERE i.created_at <= now() - make_interval(days => $1) \
      AND (i.state NOT IN (3, 5) OR NOT ",
     held!(),
-    ") ORDER BY i.id FOR UPDATE SKIP LOCKED"
+    ") ORDER BY i.created_at LIMIT $2 FOR UPDATE SKIP LOCKED"
 );
 /// The removed and deleted instants no hold names any more, locked for their end.
 const LOCK_ENDED_SQL: &str = concat!(
@@ -290,6 +288,15 @@ const LOCK_AUTHORS_SQL: &str = concat!(
     ") ORDER BY i.id LIMIT $2 FOR UPDATE"
 );
 const DELETE_AGED_SQL: &str = "DELETE FROM instants WHERE id = ANY($1)";
+/// The opens of the instants of a batch, with the reactions that belong to them, taken in ascending
+/// (instant, viewer) order before the instants: the cascade would take them in heap order.
+const DELETE_BATCH_OPENS_SQL: &str = "DELETE FROM instant_opens WHERE (instant_id, viewer_id) IN ( \
+       SELECT instant_id, viewer_id FROM instant_opens WHERE instant_id = ANY($1) \
+       ORDER BY instant_id, viewer_id FOR UPDATE)";
+/// The opens viewer $1 made, in ascending instant order, the order of `DELETE_BATCH_OPENS_SQL`.
+const DELETE_VIEWER_OPENS_SQL: &str = "DELETE FROM instant_opens WHERE (instant_id, viewer_id) IN ( \
+       SELECT instant_id, viewer_id FROM instant_opens WHERE viewer_id = $1 \
+       ORDER BY instant_id FOR UPDATE)";
 
 /// The body of `POST /me/instants`: both fields are required and no other is accepted.
 #[derive(Deserialize)]
@@ -1262,6 +1269,7 @@ impl Social {
     pub(crate) async fn purge_instants(&self, user: Id) -> Result<(), sqlx::Error> {
         loop {
             let mut tx = self.pool().begin().await?;
+            sn_db::purge::lock_purges(&mut tx).await?;
             let rows: Vec<(i64, i64, i16)> = sqlx::query_as(LOCK_AUTHORS_SQL)
                 .bind(user.as_i64())
                 .bind(BATCH)
@@ -1274,18 +1282,19 @@ impl Social {
             self.retire_instants(&mut tx, &rows).await?;
             tx.commit().await?;
         }
-        sqlx::query("DELETE FROM instant_opens WHERE viewer_id = $1")
-            .bind(user.as_i64())
-            .execute(self.pool())
-            .await?;
-        sqlx::query("DELETE FROM instant_sends WHERE author_id = $1")
-            .bind(user.as_i64())
-            .execute(self.pool())
-            .await?;
-        sqlx::query("DELETE FROM instant_settings WHERE user_id = $1")
-            .bind(user.as_i64())
-            .execute(self.pool())
-            .await?;
+        let mut tx = self.pool().begin().await?;
+        sn_db::purge::lock_purges(&mut tx).await?;
+        for sql in [
+            DELETE_VIEWER_OPENS_SQL,
+            "DELETE FROM instant_sends WHERE author_id = $1",
+            "DELETE FROM instant_settings WHERE user_id = $1",
+        ] {
+            sqlx::query(sql)
+                .bind(user.as_i64())
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 
@@ -1326,6 +1335,10 @@ impl Social {
             .filter(|r| !held.contains(&r.0))
             .map(|r| r.0)
             .collect();
+        sqlx::query(DELETE_BATCH_OPENS_SQL)
+            .bind(&ids)
+            .execute(&mut *conn)
+            .await?;
         sqlx::query(DELETE_AGED_SQL)
             .bind(&ids)
             .execute(&mut *conn)

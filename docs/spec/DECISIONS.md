@@ -3146,3 +3146,10 @@ A read of Instants after the rebase and a read of the polish track left the poin
 - The data export lists the openers and reactions of an instant through the rule the archive uses (`visible_viewer`: an account that blocked the author, one the author blocked and one that is not active are absent), and writes the state name the archive shows, an instant past its 24 hours as expired.
 - The refusal of `close_gone` with something to preserve names a post, comment, note, instant, user or message, as the other refusals that list the kinds do.
 - The notice says that accounts that blocked the author, that the author blocked or that are no longer active are not shown among those who opened an instant.
+
+### Revision 92, when an erasure happens, 2026-12-24
+
+This supersedes the figure "up to an hour" in Revision 66 (G1, the cadence of `user.purge`) and in Revision 83 (the delete screen).
+
+- Erasure now usually comes within the hour after the grace ends, and a large backlog can take longer. The privacy notice and the account words say "it usually comes within an hour after the date you are shown. A large backlog can take longer." The delete screens say "Your account will be erased on <date>, or a little later if the server is busy."
+- A run of `user.purge` is not bounded: it purges every user due, and the runner renews its lease meanwhile. A second pass takes the users who became due while the first ran; the ones it failed on wait for the next run.

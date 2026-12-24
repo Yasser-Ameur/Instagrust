@@ -27,10 +27,16 @@ const PENDING_SQL: &str = "WITH doomed AS ( \
 
 /// The rows of the comparison of a device link that expired, and the hello log lines older than
 /// the hour they count in (DESIGN 4.10.9). Each is deleted whole: nothing refers to either.
+///
+/// The comparison rows are locked in ascending device order and a row another transaction holds is
+/// skipped, as a purge of the user deletes them with their devices in the same order.
 const LINK_SAS_SQL: &str = "DELETE FROM link_sas WHERE target_device_id IN ( \
-     SELECT target_device_id FROM link_sas WHERE expires_at < now() LIMIT 1000)";
-const LINK_LOG_SQL: &str = "DELETE FROM link_hello_log WHERE ctid IN ( \
-     SELECT ctid FROM link_hello_log WHERE at < now() - interval '1 hour' LIMIT 1000)";
+     SELECT target_device_id FROM link_sas WHERE expires_at < now() \
+     ORDER BY target_device_id LIMIT 1000 FOR UPDATE SKIP LOCKED)";
+/// A line a purge of its user holds is skipped, so the gc never waits for one.
+const LINK_LOG_SQL: &str = "DELETE FROM link_hello_log WHERE ctid = ANY(ARRAY( \
+     SELECT ctid FROM link_hello_log WHERE at < now() - interval '1 hour' \
+     LIMIT 1000 FOR UPDATE SKIP LOCKED))";
 
 /// One batch of devices revoked more than 30 days ago. The span is fixed here and is no setting.
 /// Chat has long since removed such a device from every group. A revoked device a backup or a history

@@ -44,9 +44,10 @@ const PURGE_SQL: &str = "UPDATE reports SET reporter_id = NULL WHERE id = ANY($1
 /// index on (kind, dedup_key), whatever the state of the job.
 const SCRUB_DECIDED_SQL: &str = "UPDATE jobs SET payload = jsonb_set(jsonb_set(payload, \
        '{suspended}', 'null'::jsonb), '{post_gone}', 'null'::jsonb) \
-     WHERE kind = 'moderation.decided' \
+     WHERE id = ANY(ARRAY(SELECT id FROM jobs WHERE kind = 'moderation.decided' \
        AND dedup_key IN (SELECT id::text FROM moderation_actions WHERE target_owner_id = $1) \
-       AND (payload->>'suspended' = $1::text OR payload #>> '{post_gone,author_id}' = $1::text)";
+       AND (payload->>'suspended' = $1::text OR payload #>> '{post_gone,author_id}' = $1::text) \
+       ORDER BY id FOR UPDATE))";
 
 const EXPORT_SNAPSHOT_SQL: &str = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY";
 /// The reports the user made, oldest first, through `reports_reporter`: what they sent and the
@@ -153,6 +154,7 @@ impl Safety {
     /// close and no post left to announce, so nothing the job does is lost.
     pub async fn purge_user(&self, user_id: Id) -> Result<(), sqlx::Error> {
         let mut tx = self.pool().begin().await?;
+        sn_db::purge::lock_purges(&mut tx).await?;
         let found: Option<i32> = sqlx::query_scalar(LOCK_USER_SQL)
             .bind(user_id.as_i64())
             .fetch_optional(&mut *tx)

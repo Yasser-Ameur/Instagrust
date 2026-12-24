@@ -480,6 +480,7 @@ impl Devices {
     /// user is Ok and writes nothing. Sockets that named a device are closed after the commit.
     pub async fn purge_user(&self, user_id: Id) -> Result<(), sqlx::Error> {
         let mut tx = self.inner.pool.begin().await?;
+        sn_db::purge::lock_purges(&mut tx).await?;
         let exists: Option<i32> =
             sqlx::query_scalar("SELECT 1 FROM users WHERE id = $1 FOR UPDATE")
                 .bind(user_id.as_i64())
@@ -497,7 +498,9 @@ impl Devices {
             .execute(&mut *tx)
             .await?;
         let devices: Vec<i64> = sqlx::query_scalar(
-            "WITH gone AS (DELETE FROM devices WHERE user_id = $1 RETURNING id, revoked_at) \
+            "WITH gone AS (DELETE FROM devices WHERE id = ANY(ARRAY( \
+               SELECT id FROM devices WHERE user_id = $1 ORDER BY id FOR UPDATE)) \
+               RETURNING id, revoked_at) \
              SELECT id FROM gone WHERE revoked_at IS NULL ORDER BY id",
         )
         .bind(user_id.as_i64())

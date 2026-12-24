@@ -105,7 +105,7 @@ describe('the privacy notice', () => {
 		const code = readFileSync(
 			new URL('../../../../crates/sn-privacy/src/export.rs', import.meta.url),
 			'utf8'
-		);
+		).replace(/\r\n/g, '\n');
 		const written = [...code.matchAll(/\("([a-z]+\.json)",/g)].map((m) => m[1]);
 		expect(written.length).toBeGreaterThan(5);
 		for (const file of [...written, 'manifest.json']) expect(text, file).toContain(file);
@@ -377,6 +377,12 @@ describe('the notes section', () => {
 		expect(shown).toContain('It does not hold the names of the people who liked your note');
 	});
 
+	it('says the erasing of an account usually comes within an hour, later with a backlog', () => {
+		expect(source).toContain(
+			'The erasing runs once an hour, so it usually comes within an hour after that; a large backlog can take longer.'
+		);
+	});
+
 	it('types no figure: the 24 hours, the 60 characters and the report days are tokens', () => {
 		expect(section).toContain('{{note_hours}}');
 		expect(section).toContain('{{note_characters}}');
@@ -482,7 +488,7 @@ describe('the instants section', () => {
 		const code = readFileSync(
 			new URL('../../../../crates/sn-social/src/instants.rs', import.meta.url),
 			'utf8'
-		);
+		).replace(/\r\n/g, '\n');
 		expect(code).toContain('Those an\n    /// evidence hold names become tombstones');
 		expect(code).toContain('the others are deleted with their opens and\n    /// reactions');
 		expect(code).toContain('WHERE i.state IN (3, 5) AND NOT');
@@ -505,7 +511,7 @@ describe('the instants section', () => {
 		const code = readFileSync(
 			new URL('../../../../crates/sn-safety/src/moderation.rs', import.meta.url),
 			'utf8'
-		);
+		).replace(/\r\n/g, '\n');
 		expect(code).toContain('!removed.as_ref().is_some_and(|r| r.deleted_by_author)');
 		expect(shown).toContain(
 			'If a moderator removes an instant that you had not already deleted, you get a statement of reasons, as for a post'
@@ -516,7 +522,7 @@ describe('the instants section', () => {
 		const code = readFileSync(
 			new URL('../../../../crates/sn-social/src/instants.rs', import.meta.url),
 			'utf8'
-		);
+		).replace(/\r\n/g, '\n');
 		expect(code).toContain('u.state = 0');
 		expect(code).toContain('b.blocker_id = u.id AND b.blocked_id = i.author_id');
 		expect(code).toContain('b.blocker_id = i.author_id AND b.blocked_id = u.id');
@@ -534,7 +540,7 @@ describe('the instants section', () => {
 		const store = readFileSync(
 			new URL('../../../../crates/sn-store/src/name.rs', import.meta.url),
 			'utf8'
-		);
+		).replace(/\r\n/g, '\n');
 		expect(store).toContain('Ext::Tar => "tar"');
 		expect(shown).toContain('An export you made is your own copy');
 		expect(shown).toContain('deleting an instant later does not reach it');

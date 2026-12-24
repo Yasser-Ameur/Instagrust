@@ -2543,3 +2543,532 @@ async fn moderation_storm_never_deadlocks() {
         0
     );
 }
+
+/// Waits until `n` backends of this database wait on a lock another holds, by
+/// `pg_blocking_pids`, so a backend that never blocked fails the caller instead of passing on
+/// timing.
+async fn wait_blocked(app: &App, n: i64) -> bool {
+    for _ in 0..200 {
+        let blocked: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() \
+             AND cardinality(pg_blocking_pids(pid)) > 0",
+        )
+        .fetch_one(&app.db.owner)
+        .await
+        .unwrap();
+        if blocked >= n {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    false
+}
+
+/// A comment delete takes its comment and then its notification, so the delete of the `users`
+/// row, whose cascade reaches the user's notifications and then the comments on the user's posts,
+/// must not take them the other way round: the purge holds the comment first (DESIGN 6.2, the
+/// order of sn-social's purge), whatever rows landed after the earlier steps. The delete is
+/// parked on a comment the purge needs, then asks for the notification the cascade deletes first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn purge_cascade_takes_comment_before_notification() {
+    let _slot = db_slot().await;
+    let app = app(sn_db::db_or_skip!()).await;
+    let owner = seed(&app, "cascadeowner").await;
+    let reader = seed(&app, "cascadereader").await;
+    let post = post(&app, &owner).await;
+    let comment = comment_with(&app, post, &reader, 1).await;
+    let note = app.seeds.next_id().unwrap().as_i64();
+    sqlx::query(
+        "INSERT INTO notifications (id, user_id, kind, actor_id, post_id, comment_id) \
+         VALUES ($1, $2, 2, $3, $4, $5)",
+    )
+    .bind(note)
+    .bind(owner.id)
+    .bind(reader.id)
+    .bind(post)
+    .bind(comment)
+    .execute(&app.db.owner)
+    .await
+    .unwrap();
+    // The comment delete's first statement, its row held until the commit.
+    let mut tx = app.db.app.begin().await.unwrap();
+    sqlx::query("UPDATE comments SET state = 3 WHERE id = $1")
+        .bind(comment)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let accounts = app.accounts.clone();
+    let id = owner.id();
+    let purge = tokio::spawn(async move { accounts.purge_user(id).await });
+    // The purge waits on the comment the delete holds.
+    assert!(
+        wait_blocked(&app, 1).await,
+        "the purge never waited on the comment"
+    );
+    // Its notification, the second statement of the comment delete.
+    let deleted = sqlx::query(
+        "DELETE FROM notifications WHERE user_id = $1 AND actor_id = $2 AND kind = 2 \
+         AND coalesce(post_id, 0) = $3 AND comment_id = $4",
+    )
+    .bind(owner.id)
+    .bind(reader.id)
+    .bind(post)
+    .bind(comment)
+    .execute(&mut *tx)
+    .await;
+    let committed = match deleted {
+        Ok(_) => tx.commit().await,
+        Err(e) => Err(e),
+    };
+    let purged = purge.await.unwrap();
+    assert!(
+        committed.is_ok() && purged.is_ok(),
+        "deadlock: delete {committed:?}, purge {purged:?}"
+    );
+}
+
+/// A writer that is no purge (an unlike, a comment delete) takes a like and then the like's
+/// notification, so the purge of the liker, which holds the notification through the actor's
+/// cascade, must hold the like first: unfixed it holds the notification and waits on the like
+/// while the writer holds the like and waits on the notification. The writer holds no purge lock,
+/// so the advisory lock cannot hide the order.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn purge_takes_likes_before_notifications() {
+    let _slot = db_slot().await;
+    let app = app(sn_db::db_or_skip!()).await;
+    let owner = seed(&app, "likeowner").await;
+    let liker = seed(&app, "likeliker").await;
+    let post = post(&app, &owner).await;
+    sqlx::query("INSERT INTO likes (post_id, user_id) VALUES ($1, $2)")
+        .bind(post)
+        .bind(liker.id)
+        .execute(&app.db.owner)
+        .await
+        .unwrap();
+    let like_note = app.seeds.next_id().unwrap().as_i64();
+    sqlx::query(
+        "INSERT INTO notifications (id, user_id, kind, actor_id, post_id) \
+         VALUES ($1, $2, 1, $3, $4)",
+    )
+    .bind(like_note)
+    .bind(owner.id)
+    .bind(liker.id)
+    .bind(post)
+    .execute(&app.db.owner)
+    .await
+    .unwrap();
+    // The writer's first statement, the like, held until its commit.
+    let mut writer = app.db.app.begin().await.unwrap();
+    sqlx::query("DELETE FROM likes WHERE post_id = $1 AND user_id = $2")
+        .bind(post)
+        .bind(liker.id)
+        .execute(&mut *writer)
+        .await
+        .unwrap();
+    let accounts = app.accounts.clone();
+    let liker_id = liker.id();
+    let purge = tokio::spawn(async move { accounts.purge_user(liker_id).await });
+    assert!(
+        wait_blocked(&app, 1).await,
+        "the liker's purge never waited on the like"
+    );
+    // The writer's second statement, the notification.
+    let locked = sqlx::query("SELECT 1 FROM notifications WHERE id = $1 FOR UPDATE")
+        .bind(like_note)
+        .execute(&mut *writer)
+        .await;
+    let committed = match locked {
+        Ok(_) => writer.commit().await,
+        Err(e) => Err(e),
+    };
+    let purged = purge.await.unwrap();
+    assert!(
+        committed.is_ok() && purged.is_ok(),
+        "deadlock: writer {committed:?}, purge {purged:?}"
+    );
+}
+
+/// Waits until a backend of this database waits on an advisory lock, as a purge waits on the
+/// lock every purge transaction takes first.
+async fn wait_advisory(app: &App) -> bool {
+    for _ in 0..200 {
+        let waiting: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted \
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))",
+        )
+        .fetch_one(&app.db.owner)
+        .await
+        .unwrap();
+        if waiting {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    false
+}
+
+/// The purge of a post owner of Social parked in its transaction on a notification a blocker
+/// holds, after it deleted the owner's rows: the blocker's transaction and the purge's task.
+async fn parked_social_purge(
+    app: &App,
+    name: &str,
+) -> (
+    sqlx::Transaction<'static, sqlx::Postgres>,
+    tokio::task::JoinHandle<Result<(), sqlx::Error>>,
+) {
+    let owner = seed(app, name).await;
+    let post = post(app, &owner).await;
+    let note = app.seeds.next_id().unwrap().as_i64();
+    sqlx::query("INSERT INTO notifications (id, user_id, kind, post_id) VALUES ($1, $2, 3, $3)")
+        .bind(note)
+        .bind(owner.id)
+        .bind(post)
+        .execute(&app.db.owner)
+        .await
+        .unwrap();
+    let mut hold = app.db.app.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM notifications WHERE id = $1 FOR UPDATE")
+        .bind(note)
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+    let social = app.social.clone();
+    let id = owner.id();
+    let parked = tokio::spawn(async move { social.purge_user(id).await });
+    assert!(
+        wait_blocked(app, 1).await,
+        "the purge of Social never waited on the notification"
+    );
+    (hold, parked)
+}
+
+/// Every purge transaction first takes one advisory lock, so a purge never meets another in a
+/// cycle over the rows of a user, whatever order each crate takes them in: sn-accounts with
+/// sn-social's notes and likes of notes, and sn-graph's follows, blocks and mutes against both.
+/// Social's purge is parked in its transaction, then another crate's purge of another user must
+/// wait on the lock, and both end well once the blocker lets go.
+async fn purge_waits_behind_social(
+    name: &str,
+    other: impl FnOnce(&App, Id) -> tokio::task::JoinHandle<Result<(), sqlx::Error>>,
+) {
+    let _slot = db_slot().await;
+    let app = app(sn_db::db_or_skip!()).await;
+    let (hold, parked) = parked_social_purge(&app, name).await;
+    let victim = seed(&app, &format!("{name}other")).await;
+    let second = other(&app, victim.id());
+    assert!(
+        wait_advisory(&app).await,
+        "the second purge never waited on the purge lock"
+    );
+    hold.commit().await.unwrap();
+    let (first, second) = (parked.await.unwrap(), second.await.unwrap());
+    assert!(
+        first.is_ok() && second.is_ok(),
+        "first {first:?}, second {second:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn account_purge_waits_behind_a_social_purge() {
+    purge_waits_behind_social("accsocial", |app, id| {
+        let accounts = app.accounts.clone();
+        tokio::spawn(async move { accounts.purge_user(id).await })
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn graph_purge_waits_behind_a_social_purge() {
+    purge_waits_behind_social("graphsocial", |app, id| {
+        let graph = app.graph.clone();
+        tokio::spawn(async move { graph.purge_user(id).await })
+    })
+    .await;
+}
+
+/// `note.expire` locks the note and then deletes it, which cascades to its likes, without the
+/// owner's `users` row. The purge of the owner, whose cascade does the same, must hold the note
+/// before the likes: with the likes first, it holds a like and waits on the note while the expire
+/// waits on that like.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn account_purge_takes_a_note_before_its_likes() {
+    let _slot = db_slot().await;
+    let app = app(sn_db::db_or_skip!()).await;
+    let owner = seed(&app, "noteowner").await;
+    let liker = seed(&app, "noteliker").await;
+    let note = app.seeds.next_id().unwrap().as_i64();
+    sqlx::query("INSERT INTO notes (author_id, id, body) VALUES ($1, $2, 'hi')")
+        .bind(owner.id)
+        .bind(note)
+        .execute(&app.db.owner)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO note_likes (note_id, liker_id) VALUES ($1, $2)")
+        .bind(note)
+        .bind(liker.id)
+        .execute(&app.db.owner)
+        .await
+        .unwrap();
+    // The expire's lock on the note, held until its delete.
+    let mut expire = app.db.app.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM notes WHERE id = $1 FOR UPDATE")
+        .bind(note)
+        .execute(&mut *expire)
+        .await
+        .unwrap();
+    let accounts = app.accounts.clone();
+    let id = owner.id();
+    let purge = tokio::spawn(async move { accounts.purge_user(id).await });
+    assert!(
+        wait_blocked(&app, 1).await,
+        "the purge never waited on the note"
+    );
+    let deleted = sqlx::query("DELETE FROM notes WHERE id = ANY($1)")
+        .bind(vec![note])
+        .execute(&mut *expire)
+        .await;
+    let committed = match deleted {
+        Ok(_) => expire.commit().await,
+        Err(e) => Err(e),
+    };
+    let purged = purge.await.unwrap();
+    assert!(
+        committed.is_ok() && purged.is_ok(),
+        "deadlock: expire {committed:?}, purge {purged:?}"
+    );
+}
+
+/// `note.expire` holds a batch of notes and then deletes them, which reaches the likes on them.
+/// The purge of Social for a user whose note expires with the note they liked must hold the
+/// user's own note before the likes they gave: with the likes first, it holds the like and waits
+/// on the note while the expire waits on that like.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn social_purge_takes_the_own_note_before_the_likes_it_gave() {
+    let _slot = db_slot().await;
+    let app = app(sn_db::db_or_skip!()).await;
+    let user = seed(&app, "likenoteuser").await;
+    let other = seed(&app, "likenoteother").await;
+    let mut notes = Vec::new();
+    for owner in [user.id, other.id] {
+        let note = app.seeds.next_id().unwrap().as_i64();
+        sqlx::query("INSERT INTO notes (author_id, id, body) VALUES ($1, $2, 'hi')")
+            .bind(owner)
+            .bind(note)
+            .execute(&app.db.owner)
+            .await
+            .unwrap();
+        notes.push(note);
+    }
+    notes.sort_unstable();
+    let other_note: i64 = sqlx::query_scalar("SELECT id FROM notes WHERE author_id = $1")
+        .bind(other.id)
+        .fetch_one(&app.db.owner)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO note_likes (note_id, liker_id) VALUES ($1, $2)")
+        .bind(other_note)
+        .bind(user.id)
+        .execute(&app.db.owner)
+        .await
+        .unwrap();
+    // The expire's batch, both notes locked in id order and held until its delete.
+    let mut expire = app.db.app.begin().await.unwrap();
+    sqlx::query("SELECT id FROM notes WHERE id = ANY($1) ORDER BY id FOR UPDATE")
+        .bind(&notes)
+        .execute(&mut *expire)
+        .await
+        .unwrap();
+    let social = app.social.clone();
+    let id = user.id();
+    let purge = tokio::spawn(async move { social.purge_user(id).await });
+    assert!(
+        wait_blocked(&app, 1).await,
+        "the purge never waited on the user's note"
+    );
+    let deleted = sqlx::query("DELETE FROM notes WHERE id = ANY($1)")
+        .bind(&notes)
+        .execute(&mut *expire)
+        .await;
+    let committed = match deleted {
+        Ok(_) => expire.commit().await,
+        Err(e) => Err(e),
+    };
+    let purged = purge.await.unwrap();
+    assert!(
+        committed.is_ok() && purged.is_ok(),
+        "deadlock: expire {committed:?}, purge {purged:?}"
+    );
+}
+
+/// One run of the Social job `kind`, on a task of its own.
+fn run_social_job(app: &App, kind: &'static str) -> tokio::task::JoinHandle<()> {
+    let social = app.social.clone();
+    tokio::spawn(async move {
+        let handlers = social.handlers();
+        let handler = handlers.iter().find(|h| h.kind() == kind).unwrap();
+        let job = sn_jobs::ClaimedJob {
+            id: Id::from_i64(1),
+            kind: kind.to_owned(),
+            payload: json!({}),
+            attempt: 1,
+            max_attempts: 3,
+            lease_token: 1,
+            owner_id: None,
+        };
+        handler.run(&job).await.unwrap();
+    })
+}
+
+/// `note.expire` deletes a batch of notes, whose cascade reaches the likes on them in heap order,
+/// while the purge of a liker locks the likes it gave in ascending note order. The job is parked
+/// behind a like a blocker holds, the purge of the liker joins it, and neither may be a victim
+/// when the blocker lets go. The notes sit in the heap in the reverse of their ids.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn note_expire_takes_the_likes_of_its_batch_in_the_order_of_the_purge() {
+    let _slot = db_slot().await;
+    let app = app(sn_db::db_or_skip!()).await;
+    let first = seed(&app, "expfirst").await;
+    let second = seed(&app, "expsecond").await;
+    let liker = seed(&app, "expliker").await;
+    let low = app.seeds.next_id().unwrap().as_i64();
+    let high = app.seeds.next_id().unwrap().as_i64();
+    for (author, note) in [(second.id, high), (first.id, low)] {
+        sqlx::query(
+            "INSERT INTO notes (author_id, id, body, created_at, expires_at) \
+             VALUES ($1, $2, 'hi', now() - interval '2 hours', now() - interval '1 hour')",
+        )
+        .bind(author)
+        .bind(note)
+        .execute(&app.db.owner)
+        .await
+        .unwrap();
+    }
+    for note in [low, high] {
+        sqlx::query("INSERT INTO note_likes (note_id, liker_id) VALUES ($1, $2)")
+            .bind(note)
+            .bind(liker.id)
+            .execute(&app.db.owner)
+            .await
+            .unwrap();
+    }
+    // The blocker holds the like on the higher note.
+    let mut blocker = app.db.app.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM note_likes WHERE note_id = $1 FOR UPDATE")
+        .bind(high)
+        .execute(&mut *blocker)
+        .await
+        .unwrap();
+    let expire = run_social_job(&app, "note.expire");
+    assert!(
+        wait_blocked(&app, 1).await,
+        "the job never waited on the like"
+    );
+    let social = app.social.clone();
+    let id = liker.id();
+    let purge = tokio::spawn(async move { social.purge_user(id).await });
+    assert!(
+        wait_blocked(&app, 2).await,
+        "the purge never waited behind the job"
+    );
+    blocker.commit().await.unwrap();
+    let purged = purge.await.unwrap();
+    let expired = expire.await;
+    assert!(
+        purged.is_ok() && expired.is_ok(),
+        "deadlock: purge {purged:?}, expire {expired:?}"
+    );
+}
+
+/// Which of the two opens the blocker holds.
+enum Held {
+    Lower,
+    Higher,
+}
+
+/// The same for the opens of instants: `instants.expire` ends tombstones whose cascade reaches the
+/// opens, while the purge of a viewer takes the opens they made. Both take them in ascending
+/// instant order; the two tests below put the opening times each way round, as the purge's walk by
+/// opening time and the retirement's walk by the heap would each cross the other in one of them.
+async fn instant_retirement_meets_a_viewer_purge(
+    low_hours_ago: u32,
+    high_hours_ago: u32,
+    held_instant: Held,
+) {
+    let _slot = db_slot().await;
+    let app = app(sn_db::db_or_skip!()).await;
+    let author = seed(&app, "insauthor").await;
+    let viewer = seed(&app, "insviewer").await;
+    let low = app.seeds.next_id().unwrap().as_i64();
+    let high = app.seeds.next_id().unwrap().as_i64();
+    for instant in [high, low] {
+        let media = app.seeds.next_id().unwrap().as_i64();
+        sqlx::query(
+            "INSERT INTO instants (id, author_id, media_id, photo_key, photo_ext, photo_width, \
+             photo_height, state) VALUES ($1, $2, $3, '\\x00', 1, 1, 1, 5)",
+        )
+        .bind(instant)
+        .bind(author.id)
+        .bind(media)
+        .execute(&app.db.owner)
+        .await
+        .unwrap();
+    }
+    // The open made last goes in first, so a walk of the viewer's opens meets it first whether it
+    // goes by the heap or by opening time.
+    let mut opens = [(low, low_hours_ago), (high, high_hours_ago)];
+    opens.sort_by_key(|&(_, hours_ago)| hours_ago);
+    for (instant, hours_ago) in opens {
+        sqlx::query(
+            "INSERT INTO instant_opens (instant_id, viewer_id, opened_at) \
+             VALUES ($1, $2, now() - $3::interval)",
+        )
+        .bind(instant)
+        .bind(viewer.id)
+        .bind(format!("{hours_ago} hours"))
+        .execute(&app.db.owner)
+        .await
+        .unwrap();
+    }
+    let mut blocker = app.db.app.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM instant_opens WHERE instant_id = $1 FOR UPDATE")
+        .bind(match held_instant {
+            Held::Lower => low,
+            Held::Higher => high,
+        })
+        .execute(&mut *blocker)
+        .await
+        .unwrap();
+    let expire = run_social_job(&app, "instants.expire");
+    assert!(
+        wait_blocked(&app, 1).await,
+        "the job never waited on the open"
+    );
+    let social = app.social.clone();
+    let id = viewer.id();
+    let purge = tokio::spawn(async move { social.purge_user(id).await });
+    assert!(
+        wait_blocked(&app, 2).await,
+        "the purge never waited behind the job"
+    );
+    blocker.commit().await.unwrap();
+    let purged = purge.await.unwrap();
+    let expired = expire.await;
+    assert!(
+        purged.is_ok() && expired.is_ok(),
+        "deadlock: purge {purged:?}, expire {expired:?}"
+    );
+}
+
+/// The lower instant opened last: the retirement, taking opens in heap order, would cross the
+/// purge.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn instant_retirement_takes_the_opens_of_its_batch_in_the_order_of_the_purge() {
+    instant_retirement_meets_a_viewer_purge(0, 1, Held::Higher).await;
+}
+
+/// The higher instant opened last: the purge, walking the viewer's opens by opening time, would
+/// cross the retirement.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_viewer_purge_takes_its_opens_in_the_order_of_the_retirement() {
+    instant_retirement_meets_a_viewer_purge(1, 0, Held::Lower).await;
+}

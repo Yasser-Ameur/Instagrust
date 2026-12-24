@@ -1717,3 +1717,59 @@ async fn a_note_and_an_instant_with_one_number_are_told_apart() {
     assert_eq!(gone.owner_id, ana.id());
     assert_eq!(state_of(&app, id).await, Some(3));
 }
+
+/// Inserts 101 instants, one more than a batch, oldest first by id, in `state`, `ago` old, and
+/// holds the 100 oldest locked until the transaction returned is ended.
+async fn a_locked_batch_of_instants(
+    app: &App,
+    state: i16,
+    ago: &str,
+) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    sqlx::query(
+        "INSERT INTO instants (id, author_id, media_id, photo_key, photo_ext, photo_width, \
+         photo_height, state, created_at) \
+         SELECT g, 1, g, '\\x00', 1, 1, 1, $1, now() - $2::interval + g * interval '1 second' \
+         FROM generate_series(1, 101) g",
+    )
+    .bind(state)
+    .bind(ago)
+    .execute(&app.db.owner)
+    .await
+    .unwrap();
+    let mut holder = app.db.owner.begin().await.unwrap();
+    sqlx::query("SELECT id FROM instants ORDER BY created_at LIMIT 100 FOR UPDATE")
+        .fetch_all(&mut *holder)
+        .await
+        .unwrap();
+    holder
+}
+
+/// The lapse takes its batch after it skips what another transaction holds.
+#[tokio::test]
+async fn a_locked_batch_of_lapsed_instants_does_not_end_the_run_early() {
+    let _slot = db_slot().await;
+    let app = app(sn_db::db_or_skip!()).await;
+    let holder = a_locked_batch_of_instants(&app, 1, "2 days").await;
+    run_job(&app, "instants.expire").await;
+    assert_eq!(
+        scalar_i64(&app, "SELECT count(*) FROM instants WHERE state = 4").await,
+        1,
+        "the instant behind the locked batch"
+    );
+    holder.rollback().await.unwrap();
+}
+
+/// So does the archive. Removed instants release no photo.
+#[tokio::test]
+async fn a_locked_batch_of_aged_instants_does_not_end_the_archive_early() {
+    let _slot = db_slot().await;
+    let app = app(sn_db::db_or_skip!()).await;
+    let holder = a_locked_batch_of_instants(&app, 5, "400 days").await;
+    run_job(&app, "instants.archive").await;
+    assert_eq!(
+        scalar_i64(&app, "SELECT count(*) FROM instants").await,
+        100,
+        "the instant behind the locked batch"
+    );
+    holder.rollback().await.unwrap();
+}

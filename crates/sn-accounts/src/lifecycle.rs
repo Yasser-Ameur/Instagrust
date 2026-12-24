@@ -37,8 +37,38 @@ pub enum SessionEnd {
 /// ran cannot leave the id behind. A job that names the user in neither is left alone.
 const SCRUB_DECIDED_JOBS_SQL: &str = "UPDATE jobs SET payload = jsonb_set(jsonb_set(payload, \
        '{suspended}', 'null'::jsonb), '{post_gone}', 'null'::jsonb) \
-     WHERE kind = 'moderation.decided' \
-       AND (payload->>'suspended' = $1::text OR payload #>> '{post_gone,author_id}' = $1::text)";
+     WHERE id = ANY(ARRAY(SELECT id FROM jobs WHERE kind = 'moderation.decided' \
+       AND (payload->>'suspended' = $1::text OR payload #>> '{post_gone,author_id}' = $1::text) \
+       ORDER BY id FOR UPDATE))";
+
+/// What the delete of the `users` row would cascade to in other crates, locked first in the order
+/// sn-social's purge and the comment and post deletes take: the user's posts, the comments the
+/// user wrote or that are on those posts, the likes and not interested marks the user made or
+/// that are on those posts (ascending post, then user), the user's note and then the likes of notes
+/// the user gave or that are on it (ascending note, then liker), the note first as `note.expire`
+/// takes it, then the notifications to or
+/// by the user, each in ascending id. The cascade reaches the notifications before the comments
+/// and the likes, so on its own it would hold a notification and wait on a comment or a like that
+/// another transaction holds while it waits on that notification. Rows the earlier steps left, or
+/// that a concurrent write added before this transaction took the user's row, are met here in
+/// the common order; no row naming the user can appear after it, since a write naming the user
+/// needs a share of the row held `FOR UPDATE`.
+const LOCK_CASCADE_SQL: [&str; 7] = [
+    "SELECT id FROM posts WHERE author_id = $1 ORDER BY id FOR UPDATE",
+    "SELECT id FROM comments WHERE author_id = $1 \
+       OR post_id IN (SELECT id FROM posts WHERE author_id = $1) ORDER BY id FOR UPDATE",
+    "SELECT 1 FROM likes WHERE user_id = $1 \
+       OR post_id IN (SELECT id FROM posts WHERE author_id = $1) \
+       ORDER BY post_id, user_id FOR UPDATE",
+    "SELECT 1 FROM not_interested WHERE user_id = $1 \
+       OR post_id IN (SELECT id FROM posts WHERE author_id = $1) \
+       ORDER BY post_id, user_id FOR UPDATE",
+    "SELECT 1 FROM notes WHERE author_id = $1 FOR UPDATE",
+    "SELECT 1 FROM note_likes WHERE liker_id = $1 \
+       OR note_id IN (SELECT id FROM notes WHERE author_id = $1) \
+       ORDER BY note_id, liker_id FOR UPDATE",
+    "SELECT 1 FROM notifications WHERE user_id = $1 OR actor_id = $1 ORDER BY id FOR UPDATE",
+];
 
 const ENDED_SQL: &str = concat!(
     "SELECT q.id, coalesce(u.state = 2, false) \
@@ -158,8 +188,8 @@ impl Accounts {
     }
 
     /// Step 8 of the purge order (DESIGN 6.2), in one transaction of its own: the user's row
-    /// `FOR UPDATE` first, then the sessions, passkeys, recovery codes, password, identity and
-    /// the link of a used invite (the invite row stays), the id on the `moderation.decided` jobs
+    /// `FOR UPDATE` first, then the rows of `LOCK_CASCADE_SQL`, then the sessions, passkeys,
+    /// recovery codes, password, identity and the link of a used invite (the invite row stays), the id on the `moderation.decided` jobs
     /// (a decision takes this row before it queues its job, so none is queued after this
     /// statement and none is missed by it), then the `users` row. Idempotent: a user
     /// already purged, or never known, is Ok and writes nothing. The audit rows about the user
@@ -169,12 +199,20 @@ impl Accounts {
     /// deleting the `users` row cascades to any row of another crate still naming the user.
     pub async fn purge_user(&self, user_id: Id) -> Result<(), sqlx::Error> {
         let mut tx = self.inner.pool.begin().await?;
+        sn_db::purge::lock_purges(&mut tx).await?;
         let out = async {
             if lock_user(&mut tx, user_id).await?.is_none() {
                 return Ok(());
             }
+            for statement in LOCK_CASCADE_SQL {
+                sqlx::query(statement)
+                    .bind(user_id.as_i64())
+                    .execute(&mut *tx)
+                    .await?;
+            }
             for statement in [
-                "DELETE FROM sessions WHERE user_id = $1",
+                "DELETE FROM sessions WHERE id = ANY(ARRAY( \
+                   SELECT id FROM sessions WHERE user_id = $1 ORDER BY id FOR UPDATE))",
                 "DELETE FROM passkeys WHERE user_id = $1",
                 "DELETE FROM recovery_codes WHERE user_id = $1",
                 "DELETE FROM password_credentials WHERE user_id = $1",

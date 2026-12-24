@@ -19,6 +19,7 @@ use crate::{ACCEPTED, Chat, REASON_LEFT, REQUESTED, rfc3339};
 pub(crate) async fn purge_user(chat: &Chat, user: Id) -> Result<(), sqlx::Error> {
     let user = user.as_i64();
     let mut tx = chat.inner.pool.begin().await?;
+    sn_db::purge::lock_purges(&mut tx).await?;
     let exists: Option<i32> = sqlx::query_scalar("SELECT 1 FROM users WHERE id = $1 FOR UPDATE")
         .bind(user)
         .fetch_optional(&mut *tx)

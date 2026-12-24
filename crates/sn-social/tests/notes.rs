@@ -876,3 +876,39 @@ async fn every_answer_that_holds_a_note_is_marked_no_store() {
         );
     }
 }
+
+/// The job takes its batch after it skips what another transaction holds: with a whole batch of the
+/// oldest expired notes locked, the run still deletes the note behind them.
+#[tokio::test]
+async fn a_locked_batch_of_expired_notes_does_not_end_the_run_early() {
+    let (_slot, app) = db_app!();
+    // One note per account, so 501 accounts: one more than a batch.
+    exec(
+        &app,
+        "INSERT INTO users (id, username, is_private, show_activity, adult_from, \
+         feed_mode_default, reels_mode_default, terms_version) \
+         SELECT 9000000 + g, 'locked_' || g, false, true, DATE '1990-01-01', 3, 3, 1 \
+         FROM generate_series(1, 501) g",
+    )
+    .await;
+    exec(
+        &app,
+        "INSERT INTO notes (author_id, id, body, created_at, expires_at) \
+         SELECT 9000000 + g, 9000000 + g, 'hi', now() - interval '2 days' + g * interval '1 second', \
+                now() - interval '1 day' + g * interval '1 second' \
+         FROM generate_series(1, 501) g",
+    )
+    .await;
+    let mut holder = app.db.owner.begin().await.unwrap();
+    sqlx::query("SELECT id FROM notes ORDER BY expires_at LIMIT 500 FOR UPDATE")
+        .fetch_all(&mut *holder)
+        .await
+        .unwrap();
+    run_handler(&app, "note.expire", json!({})).await.unwrap();
+    assert_eq!(
+        note_rows(&app).await,
+        500,
+        "the note behind the locked batch"
+    );
+    holder.rollback().await.unwrap();
+}

@@ -886,3 +886,34 @@ async fn an_export_built_across_a_deletion_request_is_not_published() {
         0
     );
 }
+
+/// The job takes its batch after it skips what another transaction holds, so a locked oldest
+/// export leaves the run a full batch and it goes on.
+#[tokio::test]
+async fn a_locked_export_does_not_shorten_the_batch() {
+    let _slot = db_slot().await;
+    let w = world(sn_db::db_or_skip!()).await;
+    let ana = seed(&w, "ana").await;
+    // One more than a batch, the lowest id the oldest.
+    exec(
+        &w,
+        &format!(
+            "INSERT INTO exports (id, user_id, state, expires_at) \
+             SELECT g, {}, 1, now() - interval '1 day' + g * interval '1 second' \
+             FROM generate_series(1, 101) g",
+            ana.id
+        ),
+    )
+    .await;
+    let mut holder = w.db.owner.begin().await.unwrap();
+    sqlx::query("SELECT id FROM exports WHERE id = 1 FOR UPDATE")
+        .fetch_all(&mut *holder)
+        .await
+        .unwrap();
+    run_job(&w, "exports.expire", json!({})).await.unwrap();
+    assert_eq!(
+        scalar(&w, "SELECT count(*) FROM exports WHERE state = 3").await,
+        100
+    );
+    holder.rollback().await.unwrap();
+}

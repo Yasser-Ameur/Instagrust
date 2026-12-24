@@ -222,12 +222,18 @@ mod linux {
         let out_file = job.join("out").join("file");
         let in_file = job.join("in").join("written");
         let root_file = job.join("escaped");
+        let out_dir = job.join("out").join("made");
+        let in_dir = job.join("in").join("made");
+        let root_dir = job.join("made");
         for (act, expected) in [
             (vec!["read", s(&input)], "ok"),
             (vec!["write", s(&out_file)], "ok"),
             (vec!["read", s(&secret)], EACCES),
             (vec!["write", s(&in_file)], EACCES),
             (vec!["write", s(&root_file)], EACCES),
+            (vec!["mkdir", s(&out_dir)], "ok"),
+            (vec!["mkdir", s(&in_dir)], EACCES),
+            (vec!["mkdir", s(&root_dir)], EACCES),
             (vec!["read", "/etc/passwd"], EACCES),
             (vec!["connect", &addr], EPERM),
             // Starting a process is refused by the filter (clone without CLONE_THREAD); replacing
@@ -244,10 +250,17 @@ mod linux {
             "a confined child reached the listener"
         );
         assert!(!root_file.exists() && !in_file.exists());
+        assert!(!in_dir.exists() && !root_dir.exists());
+        std::fs::remove_dir(&out_dir).unwrap();
 
         // The image worker's own confinement: no exec rights at all, and no new process either.
         let worker = spec(&job, &harness(), true);
         assert_eq!(self_confined(&worker, &["read", s(&input)]), "ok");
+        assert_eq!(self_confined(&worker, &["mkdir", s(&out_dir)]), "ok");
+        assert_eq!(self_confined(&worker, &["mkdir", s(&in_dir)]), EACCES);
+        assert_eq!(self_confined(&worker, &["mkdir", s(&root_dir)]), EACCES);
+        assert!(!in_dir.exists() && !root_dir.exists());
+        std::fs::remove_dir(&out_dir).unwrap();
         assert_eq!(self_confined(&worker, &["read", s(&secret)]), EACCES);
         assert_eq!(self_confined(&worker, &["exec", "/bin/sh"]), EPERM);
         assert_eq!(self_confined(&worker, &["connect", &addr]), EPERM);
@@ -472,7 +485,7 @@ err 1",
         );
     }
 
-    /// The diagnostic run the first Linux CI needs to tune the allow lists: the image worker,
+    /// The diagnostic run the allow lists were tuned with against the first Linux CI run: the image worker,
     /// ffprobe and FFmpeg run with `SN_SECCOMP_LOG_DENIED=1` (allowed only with the weak sandbox),
     /// so calls outside the allow lists are logged by the kernel and succeed; the test then prints
     /// the kernel's seccomp audit lines (type 1326) it can read.

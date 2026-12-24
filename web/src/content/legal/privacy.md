@@ -88,7 +88,7 @@ An instant is a photo that you take with the camera of the app and send to the p
 
 These times are the ones this instance is set to. They come from the server each time you open the page, or from the last answer this browser kept when the server cannot be reached.
 
-- Your account, posts, comments, likes and follows: until you or a moderator delete them. If you delete the account, they are erased after a wait of {{deletion_grace_days}}. The erasing runs once an hour, so it can come up to an hour after that.
+- Your account, posts, comments, likes and follows: until you or a moderator delete them. If you delete the account, they are erased after a wait of {{deletion_grace_days}}. The erasing runs once an hour, so it usually comes within an hour after that; a large backlog can take longer.
 - Stories: no longer shown after {{story_hours}}, and deleted within an hour after that.
 - Notes: no longer shown after {{note_hours}}, and deleted, usually within {{note_purge}} after that, or at once when you replace or delete them. A report of a note keeps its text for {{report_days}}.
 - Instants: people you sent one to can open it for {{instant_hours}}. You keep it in Your instants for {{instants_archive_days}}, then it is deleted, usually within {{instant_purge}}. A photo that someone reported is kept for moderators for up to {{evidence_days}} after the report.

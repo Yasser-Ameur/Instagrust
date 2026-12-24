@@ -7,10 +7,10 @@ const now = new Date('2027-01-12T10:00:00Z');
 describe('the exact erase date on the delete screen', () => {
 	it('names the day the wait ends, from the server figure', () => {
 		expect(erasureLine(30, now, 'en-GB', 'UTC')).toBe(
-			'Your account will be erased on 11 February 2027, or up to an hour later.'
+			'Your account will be erased on 11 February 2027, or a little later if the server is busy.'
 		);
 		expect(erasureLine(7, now, 'en-GB', 'UTC')).toBe(
-			'Your account will be erased on 19 January 2027, or up to an hour later.'
+			'Your account will be erased on 19 January 2027, or a little later if the server is busy.'
 		);
 		expect(erasureLine(1, now, 'en-GB', 'UTC')).toContain('13 January 2027');
 	});
@@ -33,6 +33,12 @@ describe('the exact erase date on the delete screen', () => {
 		// Without the server's number the words state none, so they cannot be wrong for this instance.
 		expect(DELETE_WORDS.lead).not.toMatch(/\d/);
 		expect(DELETE_WORDS.wait.title).not.toMatch(/\d/);
+	});
+
+	it('says the erasing usually comes within an hour and that a backlog can take longer', () => {
+		expect(DELETE_WORDS.wait.items).toContain(
+			'The erasing runs once an hour, so it usually comes within an hour after the date you are shown. A large backlog can take longer.'
+		);
 	});
 
 	it('says a wait of N days where only the number is known', () => {

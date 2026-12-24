@@ -45,7 +45,9 @@ pub(crate) const EXPIRED_SQL: &str = "SELECT id FROM uploads \
 /// holds that day (never below 0): an upload that never completed does not keep the daily quota
 /// (DESIGN 4.4.3). Lock order: uploads, then user_storage.
 pub(crate) const ABANDON_SQL: &str = "WITH gone AS ( \
-       UPDATE uploads SET state = 2 WHERE id = ANY($1) AND state = 0 AND expires_at <= $2 \
+       UPDATE uploads SET state = 2 \
+       WHERE id = ANY(ARRAY(SELECT id FROM uploads WHERE id = ANY($1) ORDER BY id FOR UPDATE)) \
+         AND state = 0 AND expires_at <= $2 \
        RETURNING id, owner_id, declared_size, (created_at AT TIME ZONE 'UTC')::date AS day), \
      refund AS ( \
        UPDATE user_storage s SET day_bytes = greatest(s.day_bytes - g.bytes, 0) \
@@ -63,10 +65,12 @@ pub(crate) const FAILED_SQL: &str = "SELECT id FROM media_assets WHERE state = 3
      AND updated_at < now() - interval '7 days' ORDER BY updated_at LIMIT @LIMIT@";
 /// Finished upload rows after 7 days, except a registration not yet released, which
 /// `Media::release_blob` still needs.
-pub(crate) const FINISHED_SQL: &str = "DELETE FROM uploads WHERE id IN (SELECT id FROM uploads \
-     WHERE state IN (1, 2) AND created_at < now() - interval '7 days' \
-     AND (registered_at IS NULL OR released_at IS NOT NULL) \
-     ORDER BY created_at LIMIT @LIMIT@)";
+pub(crate) const FINISHED_SQL: &str = "DELETE FROM uploads WHERE id = ANY(ARRAY( \
+     SELECT id FROM uploads WHERE id = ANY(ARRAY(SELECT id FROM uploads \
+       WHERE state IN (1, 2) AND created_at < now() - interval '7 days' \
+       AND (registered_at IS NULL OR released_at IS NOT NULL) \
+       ORDER BY created_at LIMIT @LIMIT@)) \
+     ORDER BY id FOR UPDATE))";
 
 /// The CAS that moves an asset into processing at the start of an attempt, fenced by the job's
 /// lease token (DESIGN 4.9.2, 4.11). An attempt after a crash finds it in processing already.

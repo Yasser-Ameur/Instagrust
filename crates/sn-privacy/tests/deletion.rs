@@ -568,3 +568,139 @@ async fn a_deletion_request_and_a_restore_are_limited_to_three_an_hour() {
     .await;
     assert_eq!(r.status, 429, "the fourth restore: {}", r.body);
 }
+
+/// The privacy notice says erasure usually comes within an hour of the grace ending. One run of the purge
+/// job must therefore finish a backlog of any size, not stop at a count and leave the rest for
+/// the next hourly scan: 205 users are due, more than the 200 a run once took.
+#[tokio::test]
+async fn one_purge_run_erases_a_backlog_larger_than_any_batch() {
+    let _slot = db_slot().await;
+    let w = world(sn_db::db_or_skip!()).await;
+    for i in 0..205 {
+        seed(&w, &format!("bulk{i}")).await;
+    }
+    exec(
+        &w,
+        "UPDATE users SET state = 2, deletion_due_at = now() - interval '1 minute' \
+         WHERE username LIKE 'bulk%'",
+    )
+    .await;
+    run_job(&w, "user.purge", json!({})).await.unwrap();
+    assert_eq!(
+        scalar(&w, "SELECT count(*) FROM users WHERE username LIKE 'bulk%'").await,
+        0,
+        "users left after one run"
+    );
+    assert_eq!(
+        scalar(
+            &w,
+            "SELECT count(*) FROM audit_log WHERE action = 'deletion.purged'"
+        )
+        .await,
+        205
+    );
+}
+
+/// Seeds a user whose date of deletion has passed.
+async fn seed_due(w: &World, name: &str) -> User {
+    let user = seed(w, name).await;
+    exec(
+        w,
+        &format!(
+            "UPDATE users SET state = 2, deletion_due_at = now() - interval '1 minute' \
+             WHERE id = {}",
+            user.id
+        ),
+    )
+    .await;
+    user
+}
+
+async fn count_users(w: &World, id: i64) -> i64 {
+    scalar(w, &format!("SELECT count(*) FROM users WHERE id = {id}")).await
+}
+
+async fn count_purged_rows(w: &World, id: i64) -> i64 {
+    scalar(
+        w,
+        &format!(
+            "SELECT count(*) FROM audit_log \
+             WHERE action = 'deletion.purged' AND object_id = {id}"
+        ),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_user_whose_purge_fails_does_not_stop_the_ones_after_them() {
+    let _slot = db_slot().await;
+    let w = world(sn_db::db_or_skip!()).await;
+    let stuck = seed_due(&w, "stuck").await;
+    let later = seed_due(&w, "later").await;
+    exec(
+        &w,
+        &format!(
+            "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS \
+             $$ BEGIN RAISE EXCEPTION 'refused'; END $$; \
+             CREATE TRIGGER refuse BEFORE DELETE ON users FOR EACH ROW \
+             WHEN (OLD.id = {}) EXECUTE FUNCTION refuse()",
+            stuck.id
+        ),
+    )
+    .await;
+    assert!(run_job(&w, "user.purge", json!({})).await.is_err());
+    assert_eq!(count_users(&w, stuck.id).await, 1);
+    assert_eq!(count_users(&w, later.id).await, 0);
+    assert_eq!(count_purged_rows(&w, later.id).await, 1);
+}
+
+/// A user below the id the scan has reached becomes due while it runs: the run purges them too.
+/// The trigger makes them due as the audit row of the other user is appended.
+#[tokio::test]
+async fn a_user_who_becomes_due_during_a_run_is_purged_by_it() {
+    let _slot = db_slot().await;
+    let w = world(sn_db::db_or_skip!()).await;
+    let early = seed(&w, "early").await;
+    let due = seed_due(&w, "due").await;
+    exec(
+        &w,
+        &format!(
+            "CREATE FUNCTION ripen() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS \
+             $$ BEGIN UPDATE users SET state = 2, deletion_due_at = clock_timestamp() \
+             WHERE id = {}; RETURN NEW; END $$; \
+             CREATE TRIGGER ripen AFTER INSERT ON audit_log FOR EACH ROW \
+             WHEN (NEW.action = 'deletion.purged' AND NEW.object_id = {}) \
+             EXECUTE FUNCTION ripen()",
+            early.id, due.id
+        ),
+    )
+    .await;
+    run_job(&w, "user.purge", json!({})).await.unwrap();
+    assert_eq!(count_users(&w, due.id).await, 0);
+    assert_eq!(count_users(&w, early.id).await, 0, "the user due mid run");
+}
+
+/// A run that lost its lease can finish a user another run has finished: `deletion.purged` is
+/// written once. The trigger writes the row first, as the other run would have.
+#[tokio::test]
+async fn deletion_purged_is_not_written_twice() {
+    let _slot = db_slot().await;
+    let w = world(sn_db::db_or_skip!()).await;
+    let ana = seed_due(&w, "ana").await;
+    exec(
+        &w,
+        &format!(
+            "CREATE FUNCTION first_writer() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS \
+             $$ BEGIN INSERT INTO audit_log (id, action, object_type, object_id, detail, \
+             prev_hash, hash) VALUES (1, 'deletion.purged', 'user', OLD.id, '{{}}', \
+             '\\x00', '\\x00'); RETURN OLD; END $$; \
+             CREATE TRIGGER first_writer AFTER DELETE ON users FOR EACH ROW \
+             WHEN (OLD.id = {}) EXECUTE FUNCTION first_writer()",
+            ana.id
+        ),
+    )
+    .await;
+    run_job(&w, "user.purge", json!({})).await.unwrap();
+    assert_eq!(count_users(&w, ana.id).await, 0);
+    assert_eq!(count_purged_rows(&w, ana.id).await, 1);
+}

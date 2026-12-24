@@ -185,17 +185,26 @@ const LIKERS_SQL: &str = concat!(
     liker_in_audience!(),
     " ORDER BY l.created_at DESC, lu.id LIMIT $2"
 );
-/// The next expired notes, locked in ascending id order; one locked elsewhere is skipped and
-/// left for a later batch or run. The condition is checked again on the row as locked.
-const LOCK_EXPIRED_SQL: &str = "SELECT id FROM notes WHERE id IN ( \
-       SELECT id FROM notes WHERE expires_at <= now() ORDER BY expires_at LIMIT $1) \
-       AND expires_at <= now() ORDER BY id FOR UPDATE SKIP LOCKED";
+/// The next expired notes, oldest first; one locked elsewhere is skipped and does not count
+/// against the batch, so a locked window never ends a run. The job never waits for a note.
+const LOCK_EXPIRED_SQL: &str = "SELECT id FROM notes WHERE expires_at <= now() \
+       ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED";
 const DELETE_BY_ID_SQL: &str = "DELETE FROM notes WHERE id = ANY($1)";
 const EXPORT_NOTE_SQL: &str =
     "SELECT id, body, created_at, expires_at FROM notes WHERE author_id = $1";
 const EXPORT_LIKES_SQL: &str =
     "SELECT note_id, created_at FROM note_likes WHERE liker_id = $1 ORDER BY created_at, note_id";
-const PURGE_LIKES_SQL: &str = "DELETE FROM note_likes WHERE liker_id = $1";
+const LOCK_OWN_SQL: &str = "SELECT id FROM notes WHERE author_id = $1 FOR UPDATE";
+/// The likes $1 gave, locked and deleted in ascending note order, the order `note.expire` takes
+/// the likes of its batch in (`DELETE_BATCH_LIKES_SQL`).
+const PURGE_LIKES_SQL: &str = "DELETE FROM note_likes WHERE (note_id, liker_id) IN ( \
+       SELECT note_id, liker_id FROM note_likes WHERE liker_id = $1 \
+       ORDER BY note_id, liker_id FOR UPDATE)";
+/// The likes on the notes of an expire batch, in ascending (note, liker) order, before the notes:
+/// a cascade from the notes would take them in heap order, against the purge's ascending locks.
+const DELETE_BATCH_LIKES_SQL: &str = "DELETE FROM note_likes WHERE (note_id, liker_id) IN ( \
+       SELECT note_id, liker_id FROM note_likes WHERE note_id = ANY($1) \
+       ORDER BY note_id, liker_id FOR UPDATE)";
 pub(crate) const REMOVE_NOTE_SQL: &str = "DELETE FROM notes WHERE id = $1 RETURNING author_id";
 
 /// A note as its reader sees it. `like_count` is the author's alone: it is left out of every
@@ -733,6 +742,10 @@ impl Social {
                 tx.rollback().await?;
                 return Ok(());
             }
+            sqlx::query(DELETE_BATCH_LIKES_SQL)
+                .bind(&ids)
+                .execute(&mut *tx)
+                .await?;
             sqlx::query(DELETE_BY_ID_SQL)
                 .bind(&ids)
                 .execute(&mut *tx)
@@ -745,6 +758,12 @@ impl Social {
     /// The user's note and the likes they made, in the caller's purge transaction: the user's
     /// `users` row is locked already.
     pub(crate) async fn purge_notes(conn: &mut PgConnection, user: Id) -> Result<(), sqlx::Error> {
+        // The note first, as `note.expire` takes notes before the likes of them: a like of
+        // theirs on a note that expires with the user's own would otherwise close a cycle.
+        sqlx::query(LOCK_OWN_SQL)
+            .bind(user.as_i64())
+            .execute(&mut *conn)
+            .await?;
         sqlx::query(PURGE_LIKES_SQL)
             .bind(user.as_i64())
             .execute(&mut *conn)

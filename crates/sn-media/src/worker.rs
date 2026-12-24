@@ -1948,6 +1948,10 @@ mod tests {
         if enforced {
             let e = scanned.unwrap_err();
             assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied, "{e}");
+        } else {
+            eprintln!(
+                "SKIPPED the denied folder check of the output scan: the caller bypasses permissions"
+            );
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }

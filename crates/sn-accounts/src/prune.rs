@@ -14,10 +14,12 @@ pub(crate) const BATCH: u64 = 10_000;
 /// `sessions_prune` index on `coalesce(ended_at, expires_at)`, then the rows through the primary
 /// key. The ids are collected into an array first, because with `id IN (subquery)` the planner
 /// joined against a sequential scan of the whole table. The statement has no parameter and its
-/// LIMIT is a literal, so a generic plan is the same as a custom one and keeps both indexes.
+/// LIMIT is a literal, so a generic plan is the same as a custom one and keeps both indexes. A
+/// row another transaction holds (the session's own user writing it) is skipped and left for the
+/// next run, so the prune never waits and cannot close a cycle.
 pub(crate) const PRUNE_SQL: &str = "DELETE FROM sessions WHERE id = ANY(ARRAY( \
      SELECT id FROM sessions WHERE coalesce(ended_at, expires_at) < now() - interval '30 days' \
-     ORDER BY coalesce(ended_at, expires_at) LIMIT 10000))";
+     ORDER BY coalesce(ended_at, expires_at) LIMIT 10000 FOR UPDATE SKIP LOCKED))";
 
 /// One batch of sessions last seen more than `idle_days` + 30 days ago. A session idle that long
 /// can no longer sign anyone in, and nothing else would end it before its absolute expiry.
@@ -45,7 +47,7 @@ pub(crate) fn idle_sql(idle_days: u32, absolute_days: u32) -> String {
          WHERE coalesce(ended_at, expires_at) >= $1 \
            AND coalesce(ended_at, expires_at) < now() + interval '{ahead} days' \
            AND last_seen_at < now() - interval '{idle} days' \
-         ORDER BY coalesce(ended_at, expires_at) LIMIT {BATCH})) \
+         ORDER BY coalesce(ended_at, expires_at) LIMIT {BATCH} FOR UPDATE SKIP LOCKED)) \
          RETURNING coalesce(ended_at, expires_at)"
     )
 }

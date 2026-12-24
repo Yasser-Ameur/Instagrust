@@ -128,6 +128,7 @@ impl Graph {
     async fn purge_task(&self, user: Id) -> Result<(), sqlx::Error> {
         let key = user.as_i64();
         let mut tx = self.pool().begin().await?;
+        sn_db::purge::lock_purges(&mut tx).await?;
         let own: Option<Option<i32>> = match sqlx::query_scalar(PURGE_LOCK_SQL)
             .bind(key)
             .fetch_optional(&mut *tx)

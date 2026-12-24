@@ -94,13 +94,17 @@ async fn hot_account_cache_matches_table_under_load() {
     bulk_users(&app, first, 200, "hot").await;
     let gate = Arc::new(tokio::sync::RwLock::new(()));
     let deadline = Instant::now() + Duration::from_secs(5);
+    // The writers run until the sampler has its 30 samples under load, so a slow machine takes
+    // longer instead of sampling less.
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let mut tasks = Vec::new();
     for t in 0..64u64 {
         let (gate, graph, router, star) = (gate.clone(), graph.clone(), router.clone(), star.id);
+        let stop = stop.clone();
         tasks.push(tokio::spawn(async move {
             let mut seed = t.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
             let mut ops = 0u64;
-            while Instant::now() < deadline {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                 seed ^= seed << 13;
                 seed ^= seed >> 7;
                 seed ^= seed << 17;
@@ -120,7 +124,7 @@ async fn hot_account_cache_matches_table_under_load() {
     }
     let mut samples = 0;
     let mut differing = Vec::new();
-    while Instant::now() < deadline {
+    while Instant::now() < deadline || samples < 30 {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let _paused = gate.write().await;
         let (served, table) = (
@@ -132,6 +136,7 @@ async fn hot_account_cache_matches_table_under_load() {
             differing.push(samples);
         }
     }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut ops = 0;
     for t in tasks {
         ops += t.await.unwrap();

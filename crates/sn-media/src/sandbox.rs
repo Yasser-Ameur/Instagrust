@@ -22,8 +22,8 @@
 //! which system calls are allowed with which arguments, the per architecture call numbers, which
 //! limits apply, and the launcher's argument vector. Only applying them is Linux code: the limits
 //! through `rustix::process::setrlimit`, Landlock through `landlock`, the filters through
-//! `seccompiler`, all safe functions. None of it has run on Linux yet: the allow lists are written
-//! from sources and need the first Linux run, with `--log-denied`, to be tuned.
+//! `seccompiler`, all safe functions. The allow lists were written from sources and then tuned
+//! against the first Linux CI run, with `--log-denied`.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};

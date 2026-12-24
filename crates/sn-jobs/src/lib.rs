@@ -119,10 +119,12 @@ RETURNING id, kind, payload::text AS payload, attempts, max_attempts, lease_toke
 /// the table sequentially. A row that moved since it was found keeps its new address and is left
 /// for the next batch.
 const PURGE_SQL: &str = "\
-DELETE FROM jobs WHERE ctid = ANY(ARRAY( \
-    SELECT ctid FROM jobs WHERE state IN (2, 3) \
-    AND finished_at < now() - $1 * interval '1 microsecond' \
-    ORDER BY finished_at LIMIT @LIMIT@))";
+DELETE FROM jobs WHERE id = ANY(ARRAY( \
+    SELECT id FROM jobs WHERE ctid = ANY(ARRAY( \
+        SELECT ctid FROM jobs WHERE state IN (2, 3) \
+        AND finished_at < now() - $1 * interval '1 microsecond' \
+        ORDER BY finished_at LIMIT @LIMIT@)) \
+    ORDER BY id FOR UPDATE))";
 
 /// The oldest ready jobs of a kind, the window a capped claim starts from.
 const CAPPED_WINDOW: &str = "\
@@ -1310,7 +1312,12 @@ mod tests {
             let plan: serde_json::Value = serde_json::from_str(&text).unwrap();
             let mut nodes = Vec::new();
             node_types(&plan[0]["Plan"], &mut nodes);
-            let scans_or_sorts = nodes.iter().any(|n| n == "Seq Scan" || n.contains("Sort"));
+            // The purge batch sorts its at most PURGE_BATCH ids to lock them in ascending id
+            // order, the order a user's purge takes them in; no statement may read the table.
+            let sorts_allowed = name == "purge batch";
+            let scans_or_sorts = nodes
+                .iter()
+                .any(|n| n == "Seq Scan" || (n.contains("Sort") && !sorts_allowed));
             eprintln!("generic plan, {name}: {nodes:?}");
             if scans_or_sorts && name != "queue depth" {
                 bad.push(format!("{name}: {nodes:?}"));

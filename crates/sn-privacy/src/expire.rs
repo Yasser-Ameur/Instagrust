@@ -14,15 +14,14 @@ pub(crate) fn handlers(inner: &Arc<Inner>) -> Vec<Arc<dyn JobHandler>> {
     vec![Arc::new(ExportsExpire(inner.clone()))]
 }
 
-/// One batch, oldest expiry first through `exports_expiry`, locked in id order and skipping rows
-/// another run holds. Each row is marked and its reference given back in the same transaction,
+/// One batch, oldest expiry first through `exports_expiry`, skipping rows another transaction
+/// holds without counting them against the batch. Each row is marked and its reference given back in the same transaction,
 /// so a second run never lowers a count twice.
 async fn expire_batch(inner: &Inner) -> Result<usize, sqlx::Error> {
     let mut tx = inner.pool.begin().await?;
     let rows: Vec<(i64, Option<Vec<u8>>)> = sqlx::query_as(
-        "SELECT id, blob_key FROM exports WHERE id IN ( \
-           SELECT id FROM exports WHERE state = 1 AND expires_at <= now() \
-           ORDER BY expires_at LIMIT $1) AND state = 1 ORDER BY id FOR UPDATE SKIP LOCKED",
+        "SELECT id, blob_key FROM exports WHERE state = 1 AND expires_at <= now() \
+         ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED",
     )
     .bind(BATCH)
     .fetch_all(&mut *tx)

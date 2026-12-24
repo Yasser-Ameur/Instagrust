@@ -46,7 +46,7 @@ export function erasureLine(
 	const at = new Date(now.getTime() + days * 86_400_000);
 	if (Number.isNaN(at.getTime())) return null;
 	const date = new Intl.DateTimeFormat(locale, { timeZone, dateStyle: 'long' }).format(at);
-	return `Your account will be erased on ${date}, or up to an hour later.`;
+	return `Your account will be erased on ${date}, or a little later if the server is busy.`;
 }
 
 // What is kept after erasure: the list of the privacy notice, and, where the operator ranks with
@@ -109,7 +109,7 @@ export const DELETE_WORDS = {
 		items: [
 			'If you sign in during the wait, you see the date your account will be erased and a Restore button. Nothing else works until you restore or sign out.',
 			'Restoring makes your account visible again, with your posts, followers and chats as they were. A data export you had already made is not kept, and you can ask for a new one at once.',
-			'The erasing runs once an hour, so it can come up to an hour after the date you are shown.'
+			'The erasing runs once an hour, so it usually comes within an hour after the date you are shown. A large backlog can take longer.'
 		]
 	},
 	erased: {
@@ -149,7 +149,7 @@ export const DELETE_WORDS = {
 		passkeyLabel: 'Use a passkey and delete my account'
 	},
 	scheduled: (date: string) =>
-		`Your account will be erased on ${date}, or up to an hour later. Sign in before then to restore it.`
+		`Your account will be erased on ${date}, or a little later if the server is busy. Sign in before then to restore it.`
 } as const;
 
 export const EXPORT_WORDS = {
@@ -193,7 +193,7 @@ export const exportExpired = (days: number | null | undefined = exportLinkDays()
 export const PENDING_WORDS = {
 	title: 'Your account is scheduled for deletion',
 	erased: (date: string) =>
-		`It will be erased on ${date}, or up to an hour later. Until then nobody else can see it.`,
+		`It will be erased on ${date}, or a little later if the server is busy. Until then nobody else can see it.`,
 	restoring: 'Restoring brings it back as it was. You can also sign out and leave it to be erased.',
 	restore: 'Restore my account',
 	restoringNow: 'Restoring…',

@@ -52,10 +52,14 @@ const DELETE_COMMENTS_SQL: &str = "WITH doomed AS ( \
 /// The likes user $1 made and those on posts $2, each with its post, its post's author and its
 /// liker.
 const DELETE_LIKES_SQL: &str = "DELETE FROM likes l USING posts p \
-     WHERE (l.user_id = $1 OR l.post_id = ANY($2)) AND p.id = l.post_id \
+     WHERE (l.post_id, l.user_id) IN (SELECT post_id, user_id FROM likes \
+       WHERE user_id = $1 OR post_id = ANY($2) ORDER BY post_id, user_id FOR UPDATE) \
+       AND p.id = l.post_id \
      RETURNING l.post_id, p.author_id, l.user_id";
-const DELETE_NOT_INTERESTED_SQL: &str =
-    "DELETE FROM not_interested WHERE user_id = $1 OR post_id = ANY($2)";
+/// Locked in ascending (post, user), the order of `Accounts::purge_user`'s cascade locks.
+const DELETE_NOT_INTERESTED_SQL: &str = "DELETE FROM not_interested \
+     WHERE (post_id, user_id) IN (SELECT post_id, user_id FROM not_interested \
+       WHERE user_id = $1 OR post_id = ANY($2) ORDER BY post_id, user_id FOR UPDATE)";
 /// The notifications about posts $1, and those of kind like or comment that actor $2 caused to
 /// the authors $3 about their posts $4, through `notifications_post` and `notifications_dedup`.
 const NOTIFICATIONS_SQL: &str = "SELECT id FROM notifications WHERE post_id = ANY($1) \
@@ -102,6 +106,7 @@ impl Social {
     pub async fn purge_user(&self, user_id: Id) -> Result<(), sqlx::Error> {
         let user = user_id.as_i64();
         let mut tx = self.pool().begin().await?;
+        sn_db::purge::lock_purges(&mut tx).await?;
         let found: Option<i32> = sqlx::query_scalar(LOCK_USER_SQL)
             .bind(user)
             .fetch_optional(&mut *tx)

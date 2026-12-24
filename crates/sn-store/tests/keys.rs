@@ -102,6 +102,12 @@ fn load_or_create_refuses_a_file_of_the_wrong_length() {
     for len in [0usize, 31, 33, 64] {
         let path = dir.path().join(format!("s{len}"));
         std::fs::write(&path, bytes(len)).unwrap();
+        // Owner only, so on unix the length check is what refuses it, not the mode check.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
         let err = KeyDeriver::load_or_create(&path).err().unwrap();
         assert_eq!(err.kind(), ErrorKind::InvalidData, "{len}");
         assert_eq!(std::fs::read(&path).unwrap(), bytes(len), "left untouched");

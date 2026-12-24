@@ -565,6 +565,7 @@ impl Media {
             }
             for id in ids {
                 let mut tx = pool.begin().await?;
+                sn_db::purge::lock_purges(&mut tx).await?;
                 lock_user(&mut tx, user_id).await?;
                 release_where(&mut tx, Id::from_i64(id), false).await?;
                 tx.commit().await?;
@@ -580,6 +581,7 @@ impl Media {
             }
             for id in ids {
                 let mut tx = pool.begin().await?;
+                sn_db::purge::lock_purges(&mut tx).await?;
                 lock_user(&mut tx, user_id).await?;
                 let row: Option<(Vec<u8>, i16)> = sqlx::query_as(
                     "UPDATE uploads SET released_at = now() WHERE id = $1 AND released_at IS NULL \
@@ -595,9 +597,12 @@ impl Media {
             }
         }
         let mut tx = pool.begin().await?;
+        sn_db::purge::lock_purges(&mut tx).await?;
         lock_user(&mut tx, user_id).await?;
         let parts: Vec<i64> = sqlx::query_scalar(
-            "WITH gone AS (DELETE FROM uploads WHERE owner_id = $1 RETURNING id) SELECT id FROM gone",
+            "WITH gone AS (DELETE FROM uploads WHERE id = ANY(ARRAY( \
+               SELECT id FROM uploads WHERE owner_id = $1 ORDER BY id FOR UPDATE)) \
+             RETURNING id) SELECT id FROM gone",
         )
         .bind(user_id.as_i64())
         .fetch_all(&mut *tx)

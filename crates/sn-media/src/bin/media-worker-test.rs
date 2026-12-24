@@ -155,6 +155,7 @@ fn act(args: &[OsString]) -> i32 {
     let result: std::io::Result<()> = match what {
         "read" => std::fs::read(&target).map(drop),
         "write" => std::fs::write(&target, b"x"),
+        "mkdir" => std::fs::create_dir(&target),
         "write-big" => {
             let path = args.get(2).cloned().unwrap_or_default();
             std::fs::write(path, vec![b'x'; number()])

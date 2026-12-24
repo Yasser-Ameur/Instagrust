@@ -29,10 +29,14 @@ if [ -z "$listed" ] || [ "$listed" != "$files" ]; then
     exit 2
 fi
 
-cargo +nightly fuzz build
+# cargo-fuzz defaults to the target it was itself built for, and a prebuilt cargo-fuzz is a musl
+# binary whose target the sanitizers cannot use. Build for the nightly compiler's own host.
+host=$(rustc +nightly -vV | sed -n 's/^host: //p')
+
+cargo +nightly fuzz build --target "$host"
 
 for target in $listed; do
     echo "== $target for ${seconds}s"
-    cargo +nightly fuzz run "$target" -- "-max_total_time=$seconds" -rss_limit_mb=2048
+    cargo +nightly fuzz run --target "$host" "$target" -- "-max_total_time=$seconds" -rss_limit_mb=2048
 done
 echo "fuzz smoke passed for $(printf '%s\n' "$listed" | wc -l | tr -d ' ') targets"

@@ -703,6 +703,39 @@ async fn live_and_idle_sessions(owner: &sqlx::PgPool, user_id: i64, live: i64, i
         .unwrap();
 }
 
+/// Both rules of `sessions.prune` skip a session another transaction holds (its user writing it),
+/// so the job returns at once and deletes the rest.
+#[tokio::test]
+async fn sessions_prune_does_not_wait_for_a_locked_session() {
+    let db = sn_db::db_or_skip!();
+    let (accounts, _) = setup(db.app.clone());
+    expired_sessions(&db.owner, 80, 3).await;
+    // Two sessions idle past the limit and not yet expired, for the second rule.
+    sqlx::query(
+        "INSERT INTO sessions (id, user_id, token_hash, last_seen_at, expires_at) \
+         SELECT g, 80, int8send(g), now() - interval '70 days', now() + interval '10 days' \
+         FROM generate_series(1, 2) g",
+    )
+    .execute(&db.owner)
+    .await
+    .unwrap();
+    // One session of each kind, held.
+    let mut holder = db.owner.begin().await.unwrap();
+    sqlx::query("SELECT id FROM sessions WHERE id IN (1, 800000001) FOR UPDATE")
+        .fetch_all(&mut *holder)
+        .await
+        .unwrap();
+    let report = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        prune::prune_sessions(&accounts.inner.pool, 30, 90),
+    )
+    .await
+    .expect("the prune waited for a locked session")
+    .unwrap();
+    assert_eq!(report.deleted, 3);
+    holder.rollback().await.unwrap();
+}
+
 /// Blocks read or hit by this database, after flushing this connection's counters.
 async fn blocks(conn: &mut sqlx::PgConnection) -> i64 {
     sqlx::query("SELECT pg_stat_force_next_flush()")

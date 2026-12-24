@@ -13,8 +13,8 @@ unmaintained = "all"
 unsound = "all"
 ignore = [
     # Same reasoning as .cargo/audit.toml, which also lists the crates deny does not see.
-    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5.5 sits behind NIST curve code that the X25519 and Ed25519 MLS suite never runs" },
-    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 is wrong only in the nightly only AVX-512 backend; the toolchain is stable" },
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5.5 sits behind NIST curve and secp256k1 code that the X25519 and Ed25519 MLS suite never runs" },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 is wrong only in the nightly only AVX-512 backend, built by a nightly compiler on an AVX-512 CPU; the toolchain is stable, and a self-hoster building with nightly is exposed. Drop this once curve25519-dalek 5.1 or later replaces 4.1.3 in the tree" },
     { id = "RUSTSEC-2026-0173", reason = "proc-macro-error2 is a compile time macro helper of hax-lib-macros (via libcrux in hpke-rs) and ships no runtime code; no replacement release exists" },
 ]
 
