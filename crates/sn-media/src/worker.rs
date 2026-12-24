@@ -1115,7 +1115,7 @@ pub(crate) async fn blocking<T: Send + 'static>(
 /// below the top level is an error, and so is any error reading the folder (a subfolder the child
 /// made unreadable). While the child runs (`running`), an entry listed a moment ago that is no
 /// longer there (the child renamed or removed it), or that is denied as a file pending deletion
-/// is on Windows (`deletion_pending`), is skipped, not counted; after it has exited,
+/// is on Windows (`look_again`), is skipped, not counted; after it has exited,
 /// nothing moves and every error stands. Stops past `max_files` entries, which also bounds the
 /// scan's own cost.
 pub(crate) fn scan_output(
@@ -1143,7 +1143,12 @@ pub(crate) fn scan_output(
             let meta = match std::fs::symlink_metadata(&path) {
                 Ok(meta) => meta,
                 Err(e) if moved(&e) => continue,
-                Err(e) if running && deletion_pending(&e, &next, &path) => continue,
+                Err(e) if running && e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    match look_again(e, &next, &path)? {
+                        Some(meta) => meta,
+                        None => continue,
+                    }
+                }
                 Err(e) => return Err(e),
             };
             files += 1;
@@ -1170,15 +1175,26 @@ pub(crate) fn scan_output(
     Ok((files, bytes))
 }
 
-/// True when an entry's metadata call was denied the way Windows denies a file whose deletion is
-/// pending: a second look finds it gone or still denied while its folder `parent` stays
-/// listable. A folder the scan itself cannot list stays an error.
-fn deletion_pending(e: &std::io::Error, parent: &Path, path: &Path) -> bool {
+/// A second look at an entry whose metadata call was denied, the way Windows denies a file whose
+/// deletion is pending. The entry may be there again, under the same name: its metadata is
+/// returned and it is counted. Gone or still denied while its folder `parent` stays listable is
+/// None, skipped. A folder the scan itself cannot list stays the first error, `denied`.
+fn look_again(
+    denied: std::io::Error,
+    parent: &Path,
+    path: &Path,
+) -> std::io::Result<Option<std::fs::Metadata>> {
     use std::io::ErrorKind::{NotFound, PermissionDenied};
-    e.kind() == PermissionDenied
-        && std::fs::read_dir(parent).is_ok()
-        && std::fs::symlink_metadata(path)
-            .is_err_and(|e| matches!(e.kind(), NotFound | PermissionDenied))
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => Ok(Some(meta)),
+        Err(e)
+            if matches!(e.kind(), NotFound | PermissionDenied)
+                && std::fs::read_dir(parent).is_ok() =>
+        {
+            Ok(None)
+        }
+        Err(_) => Err(denied),
+    }
 }
 
 /// The failure of an output folder over its quota, or None: `too_large`, permanent, only when the
@@ -1953,6 +1969,23 @@ mod tests {
                 "SKIPPED the denied folder check of the output scan: the caller bypasses permissions"
             );
         }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// An entry denied a moment ago and there again under the same name is counted, a gone one is
+    /// skipped, and one whose folder cannot be listed keeps the first error.
+    #[test]
+    fn a_denied_entry_is_looked_at_again() {
+        let denied = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let dir = scratch_dir("again");
+        std::fs::write(dir.join("back"), b"12345").unwrap();
+        let back = look_again(denied(), &dir, &dir.join("back")).unwrap();
+        assert_eq!(back.map(|meta| meta.len()), Some(5));
+        let gone = look_again(denied(), &dir, &dir.join("gone")).unwrap();
+        assert!(gone.is_none());
+        let lost = dir.join("lost");
+        let e = look_again(denied(), &lost, &lost.join("f")).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

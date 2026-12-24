@@ -14,6 +14,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - Account purges and cleanup jobs no longer deadlock: every purge takes one shared lock first, and shared tables are locked in one order.
 - One erasure run now takes every account that is due, not only the first 200.
+- On Windows an upload no longer fails when a temporary file is replaced by one of the same name while its folder is counted.
 - The confined media worker may create folders inside its output folder on x86_64 Linux.
 - Dependencies with published advisories were updated.
 
